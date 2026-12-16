@@ -13,12 +13,16 @@
         <div class="fighter-hud left">
           <div id="fighter-one-name" class="fighter-name">PLAYER ONE</div>
           <div class="health-track"><div id="health1" class="health-fill"></div></div>
+          <div class="ki-track" aria-label="Player one ultimate meter"><div id="meter1" class="ki-fill"></div></div>
+          <div id="meter-label1" class="ki-label">KI 25%</div>
           <div id="status1" class="status">PLAYER 1</div>
         </div>
         <div class="round-label">ROUND <span id="round">1</span></div>
         <div class="fighter-hud right">
           <div id="fighter-two-name" class="fighter-name">PLAYER TWO</div>
           <div class="health-track"><div id="health2" class="health-fill"></div></div>
+          <div class="ki-track" aria-label="Player two ultimate meter"><div id="meter2" class="ki-fill"></div></div>
+          <div id="meter-label2" class="ki-label">KI 25%</div>
           <div id="status2" class="status">PLAYER 2 / CPU</div>
         </div>
         <div id="fight-message" aria-live="polite">FIGHT!</div>
@@ -135,9 +139,9 @@
       </section>
 
       <div id="controls" class="controls hidden">
-        <strong>PLAYER 1</strong> WASD move · J light · K heavy · L block · U special
+        <strong>PLAYER 1</strong> WASD move · Space jump · J light · K heavy · L block · U special · I ultimate · T transform
         <span class="control-divider">|</span>
-        <strong>PLAYER 2</strong> Arrows move · 1 light · 2 heavy · 3 block · 4 special
+        <strong>PLAYER 2</strong> Arrows move · 0 jump · 1 light · 2 heavy · 3 block · 4 special · 5 ultimate · 6 transform
         <span class="control-divider">|</span>
         <strong>ESC</strong> pause
       </div>

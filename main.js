@@ -16,6 +16,10 @@ const toast = document.querySelector('#toast');
 const message = document.querySelector('#fight-message');
 const health1El = document.querySelector('#health1');
 const health2El = document.querySelector('#health2');
+const meter1El = document.querySelector('#meter1');
+const meter2El = document.querySelector('#meter2');
+const meterLabel1El = document.querySelector('#meter-label1');
+const meterLabel2El = document.querySelector('#meter-label2');
 const fighterOneNameEl = document.querySelector('#fighter-one-name');
 const fighterTwoNameEl = document.querySelector('#fighter-two-name');
 const universeGrid = document.querySelector('#universe-grid');
@@ -30,25 +34,18 @@ const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 10
 camera.position.set(0, 7.5, 14.5);
 camera.lookAt(0, 1.3, 0);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * 0.9);
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 game.prepend(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xb9a8ff, 0x171020, 2.0));
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.5);
 keyLight.position.set(-5, 10, 7);
-keyLight.castShadow = true;
+keyLight.castShadow = false;
 scene.add(keyLight);
-const violetLight = new THREE.PointLight(0x7545ff, 28, 18);
-violetLight.position.set(-4, 3, -2);
-scene.add(violetLight);
-const redLight = new THREE.PointLight(0xff385f, 20, 16);
-redLight.position.set(4, 3, 1);
-scene.add(redLight);
 
 // Static, original dungeon-inspired arena.
 const floor = new THREE.Mesh(
@@ -57,7 +54,7 @@ const floor = new THREE.Mesh(
 );
 floor.rotation.x = -Math.PI / 2;
 floor.position.y = -0.04;
-floor.receiveShadow = true;
+floor.receiveShadow = false;
 scene.add(floor);
 
 const grid = new THREE.GridHelper(34, 34, 0x58418c, 0x30264a);
@@ -72,8 +69,8 @@ function addPillar(x, z, height, color) {
     new THREE.MeshStandardMaterial({ color, roughness: 0.55, emissive: color, emissiveIntensity: 0.12 })
   );
   pillar.position.set(x, height / 2, z);
-  pillar.castShadow = true;
-  pillar.receiveShadow = true;
+  pillar.castShadow = false;
+  pillar.receiveShadow = false;
   scene.add(pillar);
 }
 for (const x of [-11, -7, 7, 11]) {
@@ -81,71 +78,42 @@ for (const x of [-11, -7, 7, 11]) {
   addPillar(x, 5.8, 3.4, 0x201b35);
 }
 
+function colorAsHex(value) {
+  if (typeof value === 'string') return value;
+  return `#${Number(value).toString(16).padStart(6, '0')}`;
+}
+
 function makeFighter({ name, color, accent, x, facing }) {
   const root = new THREE.Group();
   root.position.set(x, 0, 0);
   scene.add(root);
-
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.12 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.2, roughness: 0.35 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x171321, roughness: 0.8 });
-
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.48, 0.75, 5, 10), bodyMat);
-  torso.position.y = 1.65;
-  torso.castShadow = true;
-  root.add(torso);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 12), new THREE.MeshStandardMaterial({ color: 0xe7c6b4, roughness: 0.85 }));
-  head.position.y = 2.55;
-  head.castShadow = true;
-  root.add(head);
-
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.39, 12, 9), darkMat);
-  hair.scale.set(1.05, 0.58, 1.05);
-  hair.position.set(0, 2.79, 0);
-  hair.castShadow = true;
-  root.add(hair);
-
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.16, 0.52), accentMat);
-  belt.position.y = 1.15;
-  root.add(belt);
-
-  const legs = [];
-  for (const side of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.72, 4, 8), darkMat);
-    leg.position.set(side * 0.23, 0.52, 0);
-    leg.castShadow = true;
-    root.add(leg);
-    legs.push(leg);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.65, 4, 8), bodyMat);
-    arm.position.set(side * 0.62, 1.7, 0);
-    arm.rotation.z = side * -0.16;
-    arm.castShadow = true;
-    root.add(arm);
-  }
-
-  const aura = new THREE.Mesh(
-    new THREE.TorusGeometry(0.75, 0.035, 6, 32),
-    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.62 })
-  );
-  aura.rotation.x = Math.PI / 2;
-  aura.position.y = 0.08;
-  root.add(aura);
-
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.78, 24),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42 })
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.015;
-  root.add(shadow);
-
   root.rotation.y = facing;
-  return {
-    name, root, torso, head, legs, aura, health: 100, facing,
-    blocking: false, attackTimer: 0, attackCooldown: 0, hitFlash: 0,
-    specialCooldown: 0, walkPhase: 0, bodyMat, accentMat
+  const fighter = {
+    name,
+    root,
+    health: 100,
+    facing,
+    blocking: false,
+    attackTimer: 0,
+    attackCooldown: 0,
+    specialCooldown: 0,
+    hitFlash: 0,
+    walkPhase: 0,
+    meter: 25,
+    visual: null,
+    profile: null,
+    universeName: '',
+    playerLabel: name,
+    currentAction: null,
+    jumpQueued: false,
+    jumpTimer: 0,
+    jumpDuration: 0.78,
+    transformed: false,
+    transformTimer: 0,
+    transformCooldown: 0,
   };
+  fighter.visual = createFighterVisual(root, { color: colorAsHex(color), accentColor: colorAsHex(accent) });
+  return fighter;
 }
 
 const p1 = makeFighter({ name: 'PLAYER ONE', color: 0x33245f, accent: 0x9c70ff, x: -3.2, facing: Math.PI / 2 });
@@ -159,6 +127,13 @@ let lastTime = 0;
 let round = 1;
 let toastTimer = 0;
 let messageTimer = 0;
+let fightTime = 0;
+let cinematicTimer = 0;
+let winnerFighter = null;
+const attackEffects = [];
+let gamepadJumpWasPressed = false;
+let gamepadUltimateWasPressed = false;
+let gamepadTransformWasPressed = false;
 let cpuMode = true;
 const selection = {
   primaryUniverseId: null,
@@ -271,10 +246,13 @@ function makeCharacterCard(universe, character, selectedId) {
     for (const type of ['light', 'heavy', 'special', 'ultimate']) {
       const row = document.createElement('span');
       row.className = 'character-move';
+      const move = character.combatProfile.moves[type];
+      row.title = `${move.name}: ${move.description}`;
+      row.setAttribute('aria-label', `${type} attack: ${move.name}. ${move.description}`);
       const label = document.createElement('small');
       label.textContent = type;
       const moveName = document.createElement('span');
-      moveName.textContent = character.combatProfile.moves[type].name;
+      moveName.textContent = move.name;
       row.append(label, moveName);
       moveList.append(row);
     }
@@ -456,79 +434,270 @@ function announce(text, duration = 1.1) {
   message.classList.add('show');
   messageTimer = duration;
 }
+const genericMoves = {
+  light: { name: 'Quick Strike', damage: 7, range: 1.95, cooldown: 0.38, animation: 'punch' },
+  heavy: { name: 'Power Strike', damage: 13, range: 2.35, cooldown: 0.72, animation: 'heavy' },
+  special: { name: 'Energy Burst', damage: 19, range: 4.8, cooldown: 1, specialCooldown: 4.5, animation: 'beam', effect: 'beam', effectColor: '#9d7aff' },
+  ultimate: { name: 'Final Technique', damage: 36, range: 9.2, cooldown: 2, meterCost: 100, animation: 'ultimate', effect: 'beam', effectColor: '#f5d77a' },
+};
+
 function updateHealth() {
   health1El.style.width = `${Math.max(0, p1.health)}%`;
   health2El.style.width = `${Math.max(0, p2.health)}%`;
 }
+
+function updateMeters() {
+  for (const [fighter, meter, label] of [[p1, meter1El, meterLabel1El], [p2, meter2El, meterLabel2El]]) {
+    meter.style.width = `${Math.min(100, fighter.meter)}%`;
+    const transformation = fighter.transformed ? ` · ${fighter.profile.transformation.name.toUpperCase()}` : '';
+    label.textContent = `KI ${Math.round(fighter.meter)}%${transformation}`;
+  }
+}
+
+function updateFighterStatus(fighter, statusElement) {
+  const transformation = fighter.transformed ? ` · ${fighter.profile.transformation.name.toUpperCase()}` : '';
+  statusElement.textContent = `${fighter.playerLabel} · ${fighter.universeName}${transformation}`;
+}
+
+function setAction(fighter, animation, duration) {
+  fighter.currentAction = { animation, timer: duration, duration };
+  fighter.attackTimer = duration;
+}
+
+function toggleTransformation(fighter, statusElement) {
+  const transformation = fighter.profile?.transformation;
+  if (!transformation) {
+    showToast(`${fighter.name} HAS NO TRANSFORMATION`);
+    return;
+  }
+  if (fighter.transformed) {
+    fighter.transformed = false;
+    fighter.transformTimer = 0;
+    fighter.transformCooldown = Math.max(3, transformation.cooldown * 0.45);
+  } else {
+    if (fighter.transformCooldown > 0) {
+      showToast(`TRANSFORMATION READY IN ${Math.ceil(fighter.transformCooldown)}s`);
+      return;
+    }
+    fighter.transformed = true;
+    fighter.transformTimer = transformation.duration;
+    fighter.visual.setTransformation(true);
+    setAction(fighter, 'ultimate', 0.7);
+    announce(transformation.name.toUpperCase(), 1.2);
+    showToast(`${fighter.name} TRANSFORMS`);
+  }
+  fighter.visual.setTransformation(fighter.transformed);
+  updateFighterStatus(fighter, statusElement);
+  updateMeters();
+}
+
 function resetFight() {
+  for (const effect of attackEffects) {
+    effect.group.traverse((node) => {
+      if (node.isMesh) node.geometry.dispose();
+    });
+    effect.group.removeFromParent();
+    effect.material.dispose();
+  }
+  attackEffects.length = 0;
+  winnerFighter = null;
+  cinematicTimer = 0;
+  fightTime = 0;
   p1.health = p2.health = 100;
+  p1.meter = p2.meter = 25;
   p1.root.position.set(-3.2, 0, 0);
   p2.root.position.set(3.2, 0, 0);
-  p1.root.rotation.y = Math.PI / 2;
-  p2.root.rotation.y = -Math.PI / 2;
-  p1.attackCooldown = p2.attackCooldown = 0;
-  p1.specialCooldown = p2.specialCooldown = 0;
-  p1.blocking = p2.blocking = false;
+  p1.root.rotation.y = Math.PI / 3;
+  p2.root.rotation.y = -Math.PI / 3;
+  p1.facing = Math.PI / 3;
+  p2.facing = -Math.PI / 3;
+  for (const fighter of [p1, p2]) {
+    fighter.attackCooldown = 0;
+    fighter.specialCooldown = 0;
+    fighter.attackTimer = 0;
+    fighter.currentAction = null;
+    fighter.blocking = false;
+    fighter.hitFlash = 0;
+    fighter.jumpQueued = false;
+    fighter.jumpTimer = 0;
+    fighter.transformTimer = 0;
+    fighter.transformCooldown = 0;
+    fighter.transformed = false;
+    fighter.visual.setTransformation(false);
+  }
   gameOver = false;
   updateHealth();
+  updateMeters();
+  updateFighterStatus(p1, document.querySelector('#status1'));
+  updateFighterStatus(p2, document.querySelector('#status2'));
+  camera.position.set(0, 7.5, 14.5);
+  camera.lookAt(0, 1.3, 0);
   announce('FIGHT!', 1.2);
+}
+
+function createAttackEffect(attacker, defender, move, isUltimate) {
+  const group = new THREE.Group();
+  const effectColor = move.effectColor ?? '#bda4ff';
+  const effectMaterial = new THREE.MeshBasicMaterial({ color: effectColor, transparent: true, opacity: 0.9, depthWrite: false });
+  const start = new THREE.Vector3(attacker.root.position.x, 1.45, attacker.root.position.z);
+  const end = new THREE.Vector3(defender.root.position.x, 1.5 + defender.root.position.y, defender.root.position.z);
+  const direction = end.clone().sub(start);
+  const length = direction.length();
+  const midpoint = start.clone().add(end).multiplyScalar(0.5);
+  const style = move.effect ?? 'beam';
+
+  if (style === 'orb' || style === 'orb-storm') {
+    group.position.copy(end).add(new THREE.Vector3(0, style === 'orb' ? 1 : 0.3, 0));
+    const count = style === 'orb-storm' ? 7 : 1;
+    for (let index = 0; index < count; index += 1) {
+      const angle = (index / count) * Math.PI * 2;
+      const size = style === 'orb' ? 0.5 : 0.2;
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), effectMaterial);
+      orb.position.set(Math.cos(angle) * (style === 'orb' ? 0 : 0.68), Math.sin(angle) * (style === 'orb' ? 0 : 0.44), Math.sin(angle) * 0.18);
+      group.add(orb);
+    }
+  } else {
+    group.position.copy(midpoint);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(isUltimate ? 0.24 : 0.11, isUltimate ? 0.3 : 0.16, Math.max(length, 0.7), 9, 1, true),
+      effectMaterial,
+    );
+    beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+    group.add(beam);
+    const impact = new THREE.Mesh(new THREE.SphereGeometry(isUltimate ? 0.56 : 0.3, 10, 8), effectMaterial);
+    impact.position.copy(end).sub(midpoint);
+    group.add(impact);
+    if (style === 'dragon') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.045, 6, 20), effectMaterial);
+      ring.position.copy(impact.position);
+      ring.rotation.x = Math.PI / 2;
+      group.add(ring);
+    }
+    if (style === 'spiral') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 5, 18), effectMaterial);
+      ring.position.copy(impact.position);
+      ring.rotation.y = Math.PI / 2;
+      group.add(ring);
+    }
+  }
+
+  scene.add(group);
+  attackEffects.push({ group, material: effectMaterial, time: 0, duration: isUltimate ? 1.25 : 0.4, style });
+}
+
+function updateAttackEffects(dt) {
+  for (let index = attackEffects.length - 1; index >= 0; index -= 1) {
+    const effect = attackEffects[index];
+    effect.time += dt;
+    const progress = Math.min(1, effect.time / effect.duration);
+    effect.material.opacity = 0.9 * (1 - progress);
+    effect.group.scale.set(0.74 + progress * 0.72, effect.style === 'beam' ? 0.85 + progress * 0.3 : 0.74 + progress * 0.72, 0.74 + progress * 0.72);
+    effect.group.rotation.y += dt * (effect.style === 'orb-storm' ? 4.8 : 1.7);
+    if (progress >= 1) {
+      effect.group.traverse((node) => {
+        if (node.isMesh) node.geometry.dispose();
+      });
+      effect.group.removeFromParent();
+      effect.material.dispose();
+      attackEffects.splice(index, 1);
+    }
+  }
 }
 
 function attack(attacker, defender, type) {
   if (!running || paused || gameOver || attacker.attackCooldown > 0) return;
+  const move = attacker.profile?.moves[type] ?? genericMoves[type];
+  if (!move) return;
   if (type === 'special' && attacker.specialCooldown > 0) return;
+  if (type === 'ultimate' && attacker.meter < (move.meterCost ?? 100)) {
+    showToast(`ULTIMATE NEEDS ${Math.ceil((move.meterCost ?? 100) - attacker.meter)}% MORE KI`);
+    return;
+  }
 
   const distance = attacker.root.position.distanceTo(defender.root.position);
+  const direction = Math.sign(defender.root.position.x - attacker.root.position.x) || (attacker === p1 ? 1 : -1);
+  const transformation = attacker.profile?.transformation;
+  const boost = attacker.transformed ? transformation.damageBoost : 1;
   const isSpecial = type === 'special';
-  const range = isSpecial ? 4.3 : type === 'heavy' ? 2.35 : 1.95;
-  const damage = isSpecial ? 19 : type === 'heavy' ? 13 : 7;
-  attacker.attackCooldown = isSpecial ? 1.0 : type === 'heavy' ? 0.72 : 0.38;
-  if (isSpecial) attacker.specialCooldown = 4.5;
-  attacker.attackTimer = 0.22;
+  const isUltimate = type === 'ultimate';
+  const actionDuration = isUltimate ? 1.35 : isSpecial ? 0.84 : type === 'heavy' ? 0.56 : 0.36;
+  attacker.attackCooldown = move.cooldown;
+  if (isSpecial) attacker.specialCooldown = move.specialCooldown ?? 4.2;
+  if (isUltimate) attacker.meter = Math.max(0, attacker.meter - (move.meterCost ?? 100));
+  else attacker.meter = Math.min(100, attacker.meter + (type === 'heavy' ? 7 : 4));
+  setAction(attacker, move.animation, actionDuration);
+  attacker.root.position.x += direction * (isSpecial || isUltimate ? 0.28 : 0.16);
 
-  // Small forward lunge gives attacks a readable impact.
-  const direction = Math.sign(defender.root.position.x - attacker.root.position.x);
-  attacker.root.position.x += direction * (isSpecial ? 0.35 : 0.18);
-
-  if (distance <= range) {
-    const blocked = defender.blocking && !isSpecial;
-    const actualDamage = blocked ? Math.max(1, Math.round(damage * 0.18)) : damage;
+  if (distance <= move.range) {
+    const blocked = defender.blocking;
+    const mitigation = isUltimate ? 0.42 : isSpecial ? 0.4 : 0.18;
+    const damage = Math.round(move.damage * boost);
+    const actualDamage = blocked ? Math.max(1, Math.round(damage * mitigation)) : damage;
     defender.health = Math.max(0, defender.health - actualDamage);
     defender.hitFlash = 0.16;
-    defender.root.position.x += direction * (blocked ? 0.08 : isSpecial ? 0.55 : 0.25);
+    if (!blocked) setAction(defender, 'hit', 0.22);
+    defender.root.position.x += direction * (blocked ? 0.08 : isSpecial || isUltimate ? 0.5 : 0.24);
+    defender.meter = Math.min(100, defender.meter + Math.max(5, actualDamage * 0.48));
+    attacker.meter = Math.min(100, attacker.meter + 7);
     updateHealth();
-    showToast(blocked ? 'BLOCKED!' : `${actualDamage} DAMAGE`);
+    updateMeters();
+    if (isSpecial || isUltimate) {
+      createAttackEffect(attacker, defender, move, isUltimate);
+      announce(move.name.toUpperCase(), isUltimate ? 1.4 : 0.9);
+    }
+    showToast(blocked ? `BLOCKED · ${actualDamage} DAMAGE` : `${move.name.toUpperCase()} · ${actualDamage} DAMAGE`);
+    if (isUltimate) cinematicTimer = 1.25;
     if (defender.health <= 0) {
       gameOver = true;
+      winnerFighter = attacker;
+      setAction(attacker, 'victory', 999);
       announce(`${attacker.name} WINS`, 3);
       showToast('ROUND COMPLETE · PRESS R TO REMATCH');
     }
   } else {
-    showToast(isSpecial ? 'SPECIAL MISSED' : 'OUT OF RANGE');
+    showToast(`${move.name.toUpperCase()} · OUT OF RANGE`);
+    updateMeters();
   }
 }
 
+function toggleTransformationFor(fighter) {
+  toggleTransformation(fighter, document.querySelector(fighter === p1 ? '#status1' : '#status2'));
+}
+
 function moveFighter(fighter, dx, dz, dt) {
-  if (gameOver || fighter.attackTimer > 0) return;
-  const speed = fighter.blocking ? 1.7 : 4.2;
+  if (gameOver || fighter.attackTimer > 0) return false;
+  const transformSpeed = fighter.transformed ? fighter.profile.transformation.speedBoost : 1;
+  const speed = (fighter.blocking ? 1.7 : 4.2) * transformSpeed;
   fighter.root.position.x += dx * speed * dt;
   fighter.root.position.z += dz * speed * dt;
   fighter.root.position.x = THREE.MathUtils.clamp(fighter.root.position.x, -7.2, 7.2);
   fighter.root.position.z = THREE.MathUtils.clamp(fighter.root.position.z, -3.2, 3.2);
-  if (Math.abs(dx) + Math.abs(dz) > 0) {
-    fighter.walkPhase += dt * 10;
-    fighter.legs[0].rotation.x = Math.sin(fighter.walkPhase) * 0.45;
-    fighter.legs[1].rotation.x = -Math.sin(fighter.walkPhase) * 0.45;
+  const moving = Math.abs(dx) + Math.abs(dz) > 0.02;
+  if (moving) fighter.walkPhase += dt * 10;
+  return moving;
+}
+
+function updateJump(fighter, dt) {
+  if (fighter.jumpQueued && fighter.jumpTimer <= 0 && !gameOver) {
+    fighter.jumpTimer = fighter.jumpDuration;
+    fighter.jumpQueued = false;
+    fighter.meter = Math.min(100, fighter.meter + 1);
+  }
+  if (fighter.jumpTimer > 0) {
+    const progress = 1 - fighter.jumpTimer / fighter.jumpDuration;
+    fighter.root.position.y = Math.sin(progress * Math.PI) * 1.55;
+    fighter.jumpTimer = Math.max(0, fighter.jumpTimer - dt);
   } else {
-    fighter.legs[0].rotation.x *= 0.8;
-    fighter.legs[1].rotation.x *= 0.8;
+    fighter.root.position.y = 0;
   }
 }
 
 function setFacing() {
   const dx = p2.root.position.x - p1.root.position.x;
-  p1.root.rotation.y = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
-  p2.root.rotation.y = dx >= 0 ? -Math.PI / 2 : Math.PI / 2;
+  p1.facing = dx >= 0 ? Math.PI / 3 : -Math.PI / 3;
+  p2.facing = dx >= 0 ? -Math.PI / 3 : Math.PI / 3;
+  p1.root.rotation.y = p1.facing;
+  p2.root.rotation.y = p2.facing;
 }
 
 function readGamepad() {
@@ -541,72 +710,127 @@ function readGamepad() {
   return { x, z, buttons: pad.buttons };
 }
 
-const hitFlashMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff });
-
 function update(dt) {
-  for (const f of [p1, p2]) {
-    f.attackCooldown = Math.max(0, f.attackCooldown - dt);
-    f.specialCooldown = Math.max(0, f.specialCooldown - dt);
-    f.attackTimer = Math.max(0, f.attackTimer - dt);
-    f.hitFlash = Math.max(0, f.hitFlash - dt);
-    f.blocking = false;
-    f.aura.material.opacity = 0.42 + Math.sin(performance.now() * 0.004 + (f === p1 ? 0 : 2)) * 0.18;
-    f.torso.material = f.hitFlash > 0 ? hitFlashMat : f.bodyMat;
+  fightTime += dt;
+  for (const fighter of [p1, p2]) {
+    fighter.attackCooldown = Math.max(0, fighter.attackCooldown - dt);
+    fighter.specialCooldown = Math.max(0, fighter.specialCooldown - dt);
+    fighter.hitFlash = Math.max(0, fighter.hitFlash - dt);
+    fighter.blocking = false;
+    if (fighter.currentAction && fighter.currentAction.animation !== 'victory') {
+      fighter.currentAction.timer = Math.max(0, fighter.currentAction.timer - dt);
+      fighter.attackTimer = fighter.currentAction.timer;
+      if (fighter.currentAction.timer <= 0) fighter.currentAction = null;
+    }
+    if (fighter.transformed) {
+      fighter.transformTimer -= dt;
+      if (fighter.transformTimer <= 0) {
+        fighter.transformed = false;
+        fighter.transformCooldown = fighter.profile.transformation.cooldown;
+        fighter.visual.setTransformation(false);
+        updateFighterStatus(fighter, document.querySelector(fighter === p1 ? '#status1' : '#status2'));
+        updateMeters();
+      }
+    } else {
+      fighter.transformCooldown = Math.max(0, fighter.transformCooldown - dt);
+    }
+    updateJump(fighter, dt);
   }
 
-  if (paused || gameOver) return;
+  if (!gameOver) {
+    let p1dx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+    let p1dz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
+    let p2dx = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
+    let p2dz = (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0);
 
-  let p1dx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-  let p1dz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
-  let p2dx = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
-  let p2dz = (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0);
+    const pad = readGamepad();
+    if (pad) {
+      p1dx = pad.x;
+      p1dz = pad.z;
+      if (pad.buttons[0]?.pressed) attack(p1, p2, 'light');
+      if (pad.buttons[2]?.pressed) attack(p1, p2, 'heavy');
+      if (pad.buttons[1]?.pressed) p1.blocking = true;
+      if (pad.buttons[3]?.pressed) attack(p1, p2, 'special');
+      const jumpPressed = Boolean(pad.buttons[4]?.pressed);
+      const ultimatePressed = Boolean(pad.buttons[5]?.pressed);
+      const transformPressed = Boolean(pad.buttons[6]?.pressed);
+      if (jumpPressed && !gamepadJumpWasPressed) p1.jumpQueued = true;
+      if (ultimatePressed && !gamepadUltimateWasPressed) attack(p1, p2, 'ultimate');
+      if (transformPressed && !gamepadTransformWasPressed) toggleTransformationFor(p1);
+      gamepadJumpWasPressed = jumpPressed;
+      gamepadUltimateWasPressed = ultimatePressed;
+      gamepadTransformWasPressed = transformPressed;
+    }
 
-  const pad = readGamepad();
-  if (pad) {
-    p1dx = pad.x;
-    p1dz = pad.z;
-    if (pad.buttons[0]?.pressed) attack(p1, p2, 'light');
-    if (pad.buttons[2]?.pressed) attack(p1, p2, 'heavy');
-    if (pad.buttons[1]?.pressed) p1.blocking = true;
-    if (pad.buttons[3]?.pressed) attack(p1, p2, 'special');
-  }
+    p1.blocking = p1.blocking || keys.has('l');
+    if (keys.has('j')) attack(p1, p2, 'light');
+    if (keys.has('k')) attack(p1, p2, 'heavy');
+    if (keys.has('u')) attack(p1, p2, 'special');
 
-  p1.blocking = p1.blocking || keys.has('l');
-  if (keys.has('j')) attack(p1, p2, 'light');
-  if (keys.has('k')) attack(p1, p2, 'heavy');
-  if (keys.has('u')) attack(p1, p2, 'special');
+    if (cpuMode) {
+      const dx = p1.root.position.x - p2.root.position.x;
+      const dz = p1.root.position.z - p2.root.position.z;
+      const gap = Math.hypot(dx, dz);
+      if (Math.abs(dx) > 1.7) p2dx = Math.sign(dx) * 0.7;
+      if (Math.abs(dz) > 0.5) p2dz = Math.sign(dz) * 0.5;
+      if (gap < 5.4 && p2.specialCooldown <= 0 && Math.random() < 0.006) attack(p2, p1, 'special');
+      else if (gap < 2.5 && Math.random() < 0.024) attack(p2, p1, Math.random() < 0.22 ? 'heavy' : 'light');
+      if (p2.meter >= 100 && gap < 9.5 && Math.random() < 0.002) attack(p2, p1, 'ultimate');
+      if (p2.profile?.transformation && !p2.transformed && p2.transformCooldown <= 0 && Math.random() < 0.00025) toggleTransformationFor(p2);
+      if (gap < 2 && Math.random() < 0.012) p2.blocking = true;
+    } else {
+      p2.blocking = keys.has('3');
+      if (keys.has('1')) attack(p2, p1, 'light');
+      if (keys.has('2')) attack(p2, p1, 'heavy');
+      if (keys.has('4')) attack(p2, p1, 'special');
+    }
 
-  if (cpuMode) {
-    const dx = p1.root.position.x - p2.root.position.x;
-    const dz = p1.root.position.z - p2.root.position.z;
-    if (Math.abs(dx) > 1.7) p2dx = Math.sign(dx) * 0.7;
-    if (Math.abs(dz) > 0.5) p2dz = Math.sign(dz) * 0.5;
-    if (Math.abs(dx) < 2.1 && Math.random() < 0.025) attack(p2, p1, Math.random() < 0.22 ? 'heavy' : 'light');
-    if (Math.abs(dx) < 2 && Math.random() < 0.012) p2.blocking = true;
+    const moving1 = moveFighter(p1, p1dx, p1dz, dt);
+    const moving2 = moveFighter(p2, p2dx, p2dz, dt);
+    setFacing();
+    for (const [fighter, moving] of [[p1, moving1], [p2, moving2]]) {
+      const action = fighter.currentAction;
+      fighter.visual.updatePose({
+        time: fightTime + (fighter === p2 ? 0.8 : 0),
+        walking: moving,
+        blocking: fighter.blocking,
+        action: action?.animation === 'victory' ? null : action?.animation,
+        actionProgress: action ? 1 - action.timer / action.duration : 0,
+        jumpHeight: fighter.root.position.y,
+        victory: winnerFighter === fighter,
+        hit: fighter.hitFlash > 0,
+        transformed: fighter.transformed,
+      });
+    }
   } else {
-    p2.blocking = keys.has('3');
-    if (keys.has('1')) attack(p2, p1, 'light');
-    if (keys.has('2')) attack(p2, p1, 'heavy');
-    if (keys.has('4')) attack(p2, p1, 'special');
+    for (const fighter of [p1, p2]) {
+      fighter.visual.updatePose({
+        time: fightTime + (fighter === p2 ? 0.8 : 0),
+        action: fighter.currentAction?.animation === 'victory' ? null : fighter.currentAction?.animation,
+        actionProgress: fighter.currentAction ? 1 - fighter.currentAction.timer / fighter.currentAction.duration : 0,
+        jumpHeight: fighter.root.position.y,
+        victory: winnerFighter === fighter,
+        hit: fighter.hitFlash > 0,
+        transformed: fighter.transformed,
+      });
+    }
   }
 
-  moveFighter(p1, p1dx, p1dz, dt);
-  moveFighter(p2, p2dx, p2dz, dt);
-  setFacing();
-
-  // Cinematic follow camera: tracks both fighters and eases wider as they separate.
+  updateAttackEffects(dt);
+  cinematicTimer = Math.max(0, cinematicTimer - dt);
   const midX = (p1.root.position.x + p2.root.position.x) / 2;
   const separation = Math.abs(p1.root.position.x - p2.root.position.x);
-  const targetZ = 13.5 + separation * 0.28;
-  camera.position.x += (midX * 0.32 - camera.position.x) * Math.min(1, dt * 2.8);
-  camera.position.z += (targetZ - camera.position.z) * Math.min(1, dt * 2.0);
-  camera.position.y += (7.2 - camera.position.y) * Math.min(1, dt * 2.0);
-  camera.lookAt(midX, 1.25, 0);
+  const zoom = cinematicTimer > 0 ? 10.6 : 13.5 + separation * 0.28;
+  const shake = cinematicTimer > 0 ? Math.sin(fightTime * 48) * 0.045 : 0;
+  camera.position.x += (midX * 0.32 + shake - camera.position.x) * Math.min(1, dt * (cinematicTimer > 0 ? 5 : 2.8));
+  camera.position.z += (zoom - camera.position.z) * Math.min(1, dt * (cinematicTimer > 0 ? 5 : 2.0));
+  camera.position.y += ((cinematicTimer > 0 ? 6.6 : 7.2) - camera.position.y) * Math.min(1, dt * 2.0);
+  camera.lookAt(midX, cinematicTimer > 0 ? 1.5 : 1.25, 0);
 }
 
 function animate(time) {
   requestAnimationFrame(animate);
-  const dt = Math.min((time - lastTime) / 1000 || 0, 0.04);
+  const dt = Math.min((time - lastTime) / 1000 || 0, 0.08);
   lastTime = time;
   if (running && !paused) update(dt);
   if (messageTimer > 0) {
@@ -619,13 +843,18 @@ requestAnimationFrame(animate);
 
 function applySelectedFighter(fighter, pick, nameElement, statusElement, label) {
   const { universe, character } = pick;
+  fighter.visual?.dispose();
+  fighter.profile = character.combatProfile ?? null;
+  fighter.universeName = universe.name;
+  fighter.playerLabel = label;
   fighter.name = character.name.toUpperCase();
-  fighter.bodyMat.color.set(character.color);
-  fighter.accentMat.color.set(character.accentColor);
-  fighter.aura.material.color.set(character.accentColor);
-  fighter.torso.material = fighter.bodyMat;
+  fighter.visual = createFighterVisual(fighter.root, {
+    profile: fighter.profile,
+    color: colorAsHex(character.color),
+    accentColor: colorAsHex(character.accentColor),
+  });
   nameElement.textContent = character.name;
-  statusElement.textContent = `${label} · ${universe.name}`;
+  updateFighterStatus(fighter, statusElement);
 }
 
 function begin() {
@@ -731,6 +960,14 @@ addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   if (running && ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
   keys.add(key);
+  if (running && !paused && !event.repeat) {
+    if (key === ' ') p1.jumpQueued = true;
+    if (key === '0' && !cpuMode) p2.jumpQueued = true;
+    if (key === 'i') attack(p1, p2, 'ultimate');
+    if (key === 't') toggleTransformationFor(p1);
+    if (key === '5' && !cpuMode) attack(p2, p1, 'ultimate');
+    if (key === '6' && !cpuMode) toggleTransformationFor(p2);
+  }
   if (key === 'escape' && running) {
     paused = !paused;
     pauseScreen.classList.toggle('hidden', !paused);
@@ -739,7 +976,8 @@ addEventListener('keydown', (event) => {
   if (key === 'v' && running) {
     cpuMode = !cpuMode;
     if (selection.playerTwo) {
-      document.querySelector('#status2').textContent = `${cpuMode ? 'PLAYER 2 / CPU' : 'PLAYER 2'} · ${selection.playerTwo.universe.name}`;
+      p2.playerLabel = cpuMode ? 'PLAYER 2 / CPU' : 'PLAYER 2';
+      updateFighterStatus(p2, document.querySelector('#status2'));
     }
     showToast(cpuMode ? 'CPU OPPONENT' : 'LOCAL PLAYER 2');
   }
@@ -751,7 +989,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * 0.9);
 });
 
 addEventListener('gamepadconnected', (event) => showToast(`CONTROLLER CONNECTED: ${event.gamepad.id}`));

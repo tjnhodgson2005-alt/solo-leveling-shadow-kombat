@@ -2,13 +2,10 @@ import * as THREE from 'three';
 
 const sharedGeometries = new Map();
 const sphereGeometry = new THREE.SphereGeometry(1, 14, 10);
-const unitY = new THREE.Vector3(0, 1, 0);
-const material = (color, options = {}) => new THREE.MeshStandardMaterial({
-  color,
-  roughness: 0.68,
-  metalness: 0.04,
-  ...options,
-});
+const material = (color, options = {}) => {
+  const { roughness: _roughness, metalness: _metalness, ...lambertOptions } = options;
+  return new THREE.MeshLambertMaterial({ color, ...lambertOptions });
+};
 
 function getCapsule(radius, length) {
   const key = `capsule-${radius}-${length}`;
@@ -36,8 +33,8 @@ function addMesh(parent, geometry, mat, position, scale = [1, 1, 1], rotation = 
   mesh.position.set(...position);
   mesh.scale.set(...scale);
   mesh.rotation.set(...rotation);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
   parent.add(mesh);
   return mesh;
 }
@@ -82,7 +79,7 @@ function makeHairSpikes(parent, hairMat, style) {
 
 function createDragonBallDetails({ profile, bodyRig, modelRoot, materials, parts }) {
   const type = profile.portrait;
-  const { outfitMat, trimMat, armorMat, skinMat, hairMat } = materials;
+  const { trimMat, armorMat, skinMat, hairMat } = materials;
 
   if (type === 'goku') {
     const chestMark = addMesh(bodyRig, getBox(), trimMat, [0.22, 0.02, 0.34], [0.17, 0.25, 0.055]);
@@ -135,9 +132,6 @@ function createDragonBallDetails({ profile, bodyRig, modelRoot, materials, parts
   if (type === 'goku' || type === 'vegeta' || type === 'gohan') {
     makeHairSpikes(parts.headGroup, hairMat, type);
   }
-
-  // Keep the clothing materials referenced so transformations can restore their base colors.
-  parts.outfitMat = outfitMat;
 }
 
 function addFace(headGroup, skinMat, darkMat, eyeMat, pupilMat, headScale) {
@@ -198,11 +192,9 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
     auraMat: new THREE.MeshBasicMaterial({ color: palette.aura ?? accentColor, transparent: true, opacity: 0.35 }),
     muscleMat: material(palette.muscle ?? palette.skin),
     sashMat: material(palette.sash ?? '#b84351'),
-    plateMat: material(palette.plate ?? palette.armor ?? palette.outfit, { metalness: 0.1 }),
     darkMat: material('#201d27'),
     eyeMat: material('#f5f0e8', { roughness: 0.45 }),
     pupilMat: material('#20202a', { roughness: 0.4 }),
-    hitFlashMat: material('#ffffff', { emissive: '#ffffff' }),
   };
   const modelRoot = new THREE.Group();
   modelRoot.scale.set(model.width, model.height, model.width);
@@ -219,9 +211,6 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
   headGroup.position.set(0, 0.88, 0);
   bodyRig.add(headGroup);
   addFace(headGroup, mats.skinMat, mats.darkMat, mats.eyeMat, mats.pupilMat, model.head ?? 1);
-  const faceDetails = new THREE.Group();
-  faceDetails.position.z = 0.002;
-  headGroup.add(faceDetails);
 
   const arms = [-1, 1].map((side) => makeArm(
     bodyRig,
