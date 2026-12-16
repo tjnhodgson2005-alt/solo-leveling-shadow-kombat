@@ -99,11 +99,13 @@
               <strong id="opponent-universe-title">CROSSOVER UNIVERSE</strong>
               <span id="opponent-universe-hint">Choose a different anime world for your opponent.</span>
             </div>
-            <label class="search-control" for="opponent-universe-search">
+            <button id="change-opponent-universe" class="change-universe-button hidden" type="button">Change universe</button>
+            <label id="opponent-universe-search-control" class="search-control" for="opponent-universe-search">
               <span>SEARCH WORLDS</span>
               <input id="opponent-universe-search" type="search" placeholder="Find a universe" autocomplete="off" />
             </label>
             <div id="opponent-universe-grid" class="universe-grid" role="group" aria-label="Crossover universes"></div>
+            <p id="crossover-universe-empty" class="selection-empty hidden">No other universe matches that search.</p>
           </section>
 
           <div id="character-grid" class="character-grid" role="group" aria-label="Characters in selected universe"></div>
@@ -129,6 +131,7 @@
         <h2>PAUSED</h2>
         <button id="resume-button" class="primary-button">RESUME</button>
         <button id="restart-button" class="secondary-button">RESTART FIGHT</button>
+        <button id="change-fighters-button" class="secondary-button">CHANGE FIGHTERS</button>
       </section>
 
       <div id="controls" class="controls hidden">

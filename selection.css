@@ -189,7 +189,7 @@
 
 .universe-grid {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 7px;
   max-height: 30vh;
   min-height: 92px;
@@ -612,6 +612,18 @@
   font: 600 11px/1.3 "Rajdhani", "Arial Narrow", sans-serif;
 }
 
+.change-universe-button {
+  align-self: flex-start;
+  margin: 0;
+  padding: 7px 10px;
+  color: #f0d3ba;
+  background: rgba(40, 32, 43, .92);
+  border: 1px solid rgba(235, 200, 121, .3);
+  font: 700 9px/1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
 .selection-actions {
   display: flex;
   align-items: center;
@@ -724,11 +736,11 @@
 }
 
 @media (min-width: 1500px) {
-  .universe-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .universe-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1050px) {
-  .universe-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); max-height: 27vh; }
+  .universe-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); max-height: 27vh; }
   .character-grid { gap: 7px; }
   .character-details { padding: 9px; }
   .character-ability { font-size: 11px; }
