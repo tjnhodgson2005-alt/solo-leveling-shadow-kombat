@@ -3,6 +3,8 @@ export const SAVE_BACKUP_KEY = 'anime-universe-kombat.progress.recovery';
 export const SAVE_VERSION = 1;
 export const CPU_DIFFICULTY_OPTIONS = Object.freeze(['easy', 'normal', 'hard', 'expert']);
 export const GAME_MODE_OPTIONS = Object.freeze(['versus', 'arcade', 'story', 'training', 'tournament']);
+export const ARENA_ID_OPTIONS = Object.freeze(['rift-dojo', 'lantern-district', 'crystal-orbit']);
+export const RENDER_QUALITY_OPTIONS = Object.freeze(['performance', 'balanced', 'detail']);
 
 const asCount = (value, fallback = 0, max = 1_000_000) => (
   Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : fallback
@@ -11,7 +13,16 @@ const asCount = (value, fallback = 0, max = 1_000_000) => (
 export function createDefaultProgress() {
   return {
     version: SAVE_VERSION,
-    settings: { cpuDifficulty: 'normal', lastMode: 'versus' },
+    settings: {
+      cpuDifficulty: 'normal',
+      lastMode: 'versus',
+      arenaId: 'rift-dojo',
+      musicVolume: 0.2,
+      effectsVolume: 0.55,
+      musicMuted: false,
+      effectsMuted: false,
+      quality: 'balanced',
+    },
     records: { versusWins: 0, arcadeWins: 0, storyWins: 0, tournamentWins: 0 },
     arcade: {
       bestWave: 0,
@@ -59,6 +70,12 @@ function normalizeProgress(value) {
 
   if (!CPU_DIFFICULTY_OPTIONS.includes(settings.cpuDifficulty)) repaired ||= settings.cpuDifficulty !== undefined;
   if (!GAME_MODE_OPTIONS.includes(settings.lastMode)) repaired ||= settings.lastMode !== undefined;
+  if (!ARENA_ID_OPTIONS.includes(settings.arenaId)) repaired ||= settings.arenaId !== undefined;
+  if (!RENDER_QUALITY_OPTIONS.includes(settings.quality)) repaired ||= settings.quality !== undefined;
+  if (settings.musicVolume !== undefined && (!Number.isFinite(settings.musicVolume) || settings.musicVolume < 0 || settings.musicVolume > 1)) repaired = true;
+  if (settings.effectsVolume !== undefined && (!Number.isFinite(settings.effectsVolume) || settings.effectsVolume < 0 || settings.effectsVolume > 1)) repaired = true;
+  if (settings.musicMuted !== undefined && typeof settings.musicMuted !== 'boolean') repaired = true;
+  if (settings.effectsMuted !== undefined && typeof settings.effectsMuted !== 'boolean') repaired = true;
   if (!isValidTournament(tournament.active) && tournament.active != null) repaired = true;
   if (source.version !== SAVE_VERSION) repaired = true;
 
@@ -67,6 +84,12 @@ function normalizeProgress(value) {
     settings: {
       cpuDifficulty: CPU_DIFFICULTY_OPTIONS.includes(settings.cpuDifficulty) ? settings.cpuDifficulty : defaults.settings.cpuDifficulty,
       lastMode: GAME_MODE_OPTIONS.includes(settings.lastMode) ? settings.lastMode : defaults.settings.lastMode,
+      arenaId: ARENA_ID_OPTIONS.includes(settings.arenaId) ? settings.arenaId : defaults.settings.arenaId,
+      musicVolume: Number.isFinite(settings.musicVolume) ? Math.max(0, Math.min(1, settings.musicVolume)) : defaults.settings.musicVolume,
+      effectsVolume: Number.isFinite(settings.effectsVolume) ? Math.max(0, Math.min(1, settings.effectsVolume)) : defaults.settings.effectsVolume,
+      musicMuted: typeof settings.musicMuted === 'boolean' ? settings.musicMuted : defaults.settings.musicMuted,
+      effectsMuted: typeof settings.effectsMuted === 'boolean' ? settings.effectsMuted : defaults.settings.effectsMuted,
+      quality: RENDER_QUALITY_OPTIONS.includes(settings.quality) ? settings.quality : defaults.settings.quality,
     },
     records: {
       versusWins: asCount(records.versusWins),

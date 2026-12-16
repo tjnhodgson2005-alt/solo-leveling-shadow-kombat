@@ -487,6 +487,8 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
       auraWing.material.dispose();
       shadow.material.dispose();
       aura.geometry.dispose();
+      auraWing.geometry.dispose();
+      shadow.geometry.dispose();
     },
   };
 }

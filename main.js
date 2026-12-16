@@ -20,6 +20,8 @@ import {
   recordVersusMatchWin,
 } from './src/game/progressionRules.js';
 import { completeTournamentMatch, createTournament, getCurrentTournamentMatch } from './src/game/tournament.js';
+import { ARENAS, DEFAULT_ARENA_ID, createArenaEnvironment } from './src/game/arenas.js';
+import { createLocalAudio } from './src/game/localAudio.js';
 
 function getBrowserStorage() {
   try {
@@ -37,6 +39,8 @@ let progressReadOnly = loadedProgress.readOnly;
 
 const game = document.querySelector('#game');
 const startScreen = document.querySelector('#start-screen');
+const settingsScreen = document.querySelector('#settings-screen');
+const arenaScreen = document.querySelector('#arena-screen');
 const modeButtons = [...document.querySelectorAll('[data-game-mode]')];
 const progressSummaryElement = document.querySelector('#progress-summary');
 const saveNoticeElement = document.querySelector('#save-notice');
@@ -44,6 +48,23 @@ const arcadeModeSummaryElement = document.querySelector('#arcade-mode-summary');
 const storyModeSummaryElement = document.querySelector('#story-mode-summary');
 const tournamentModeSummaryElement = document.querySelector('#tournament-mode-summary');
 const resetProgressButton = document.querySelector('#reset-progress-button');
+const settingsOpenButton = document.querySelector('#settings-open');
+const settingsPauseOpenButton = document.querySelector('#settings-pause-open');
+const settingsBackButton = document.querySelector('#settings-back');
+const musicVolumeInput = document.querySelector('#music-volume');
+const musicVolumeValue = document.querySelector('#music-volume-value');
+const musicMuteButton = document.querySelector('#music-mute');
+const effectsVolumeInput = document.querySelector('#effects-volume');
+const effectsVolumeValue = document.querySelector('#effects-volume-value');
+const effectsMuteButton = document.querySelector('#effects-mute');
+const renderQualitySelect = document.querySelector('#render-quality');
+const audioStatusElement = document.querySelector('#audio-status');
+const arenaGrid = document.querySelector('#arena-grid');
+const arenaMatchupSummary = document.querySelector('#arena-matchup-summary');
+const arenaSelectedSummary = document.querySelector('#arena-selected-summary');
+const arenaEyebrow = document.querySelector('#arena-eyebrow');
+const arenaBackButton = document.querySelector('#arena-back');
+const arenaStartButton = document.querySelector('#arena-start');
 const universeScreen = document.querySelector('#universe-screen');
 const characterScreen = document.querySelector('#character-screen');
 const pauseScreen = document.querySelector('#pause-screen');
@@ -74,6 +95,7 @@ const combo1El = document.querySelector('#combo1');
 const combo2El = document.querySelector('#combo2');
 const roundElement = document.querySelector('#round');
 const activeModeLabelElement = document.querySelector('#active-mode-label');
+const activeArenaLabelElement = document.querySelector('#active-arena-label');
 const score1Element = document.querySelector('#score1');
 const score2Element = document.querySelector('#score2');
 const cpuDifficultySelect = document.querySelector('#cpu-difficulty');
@@ -82,17 +104,27 @@ const fighterTwoNameEl = document.querySelector('#fighter-two-name');
 const universeGrid = document.querySelector('#universe-grid');
 const opponentUniverseGrid = document.querySelector('#opponent-universe-grid');
 const characterGrid = document.querySelector('#character-grid');
+const audioManager = createLocalAudio(progress.settings, (status) => {
+  audioStatusElement.textContent = status;
+});
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x090817);
-scene.fog = new THREE.Fog(0x090817, 17, 38);
 
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
 camera.position.set(0, 7.5, 14.5);
 camera.lookAt(0, 1.3, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * 0.9);
+let renderQuality = progress.settings.quality;
+function applyRenderQuality() {
+  const settings = {
+    performance: { scale: 0.72, cap: 0.82 },
+    balanced: { scale: 1, cap: 1 },
+    detail: { scale: 1.25, cap: 1.35 },
+  }[renderQuality] ?? { scale: 1, cap: 1 };
+  renderer.setPixelRatio(Math.min(devicePixelRatio * settings.scale, settings.cap));
+}
+applyRenderQuality();
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -104,35 +136,12 @@ keyLight.position.set(-5, 10, 7);
 keyLight.castShadow = false;
 scene.add(keyLight);
 
-// Static, original dungeon-inspired arena.
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(34, 24),
-  new THREE.MeshStandardMaterial({ color: 0x171526, roughness: 0.88, metalness: 0.12 })
-);
-floor.rotation.x = -Math.PI / 2;
-floor.position.y = -0.04;
-floor.receiveShadow = false;
-scene.add(floor);
-
-const grid = new THREE.GridHelper(34, 34, 0x58418c, 0x30264a);
-grid.position.y = 0.005;
-grid.material.transparent = true;
-grid.material.opacity = 0.32;
-scene.add(grid);
-
-function addPillar(x, z, height, color) {
-  const pillar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.65, height, 0.65),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.55, emissive: color, emissiveIntensity: 0.12 })
-  );
-  pillar.position.set(x, height / 2, z);
-  pillar.castShadow = false;
-  pillar.receiveShadow = false;
-  scene.add(pillar);
-}
-for (const x of [-11, -7, 7, 11]) {
-  addPillar(x, -5.8, 5.5 + (Math.abs(x) % 3), 0x292044);
-  addPillar(x, 5.8, 3.4, 0x201b35);
+let activeArena = createArenaEnvironment(scene, progress.settings.arenaId ?? DEFAULT_ARENA_ID);
+function setActiveArena(arenaId) {
+  const next = ARENAS.some((arena) => arena.id === arenaId) ? arenaId : DEFAULT_ARENA_ID;
+  if (activeArena?.id === next) return;
+  activeArena?.dispose();
+  activeArena = createArenaEnvironment(scene, next);
 }
 
 function colorAsHex(value) {
@@ -192,6 +201,8 @@ let gameOver = false;
 let gameMode = 'versus';
 let modeSession = null;
 let modeContinueAction = null;
+let settingsReturnTo = 'start';
+let selectedArenaId = progress.settings.arenaId ?? DEFAULT_ARENA_ID;
 let trainingLastDamage = 0;
 let trainingTotalDamage = 0;
 let trainingLastMove = '';
@@ -341,6 +352,8 @@ function returnToModeMenu() {
   modeContinueAction = null;
   modeDialogue.root.classList.add('hidden');
   trainingPanel.classList.add('hidden');
+  settingsScreen.classList.add('hidden');
+  arenaScreen.classList.add('hidden');
   universeScreen.classList.add('hidden');
   characterScreen.classList.add('hidden');
   pauseScreen.classList.add('hidden');
@@ -348,6 +361,113 @@ function returnToModeMenu() {
   controls.classList.add('hidden');
   startScreen.classList.remove('hidden');
   refreshModeMenu();
+}
+
+function refreshSettingsScreen() {
+  musicVolumeInput.value = String(progress.settings.musicVolume);
+  musicVolumeValue.value = `${Math.round(progress.settings.musicVolume * 100)}%`;
+  effectsVolumeInput.value = String(progress.settings.effectsVolume);
+  effectsVolumeValue.value = `${Math.round(progress.settings.effectsVolume * 100)}%`;
+  musicMuteButton.textContent = progress.settings.musicMuted ? 'ON' : 'OFF';
+  effectsMuteButton.textContent = progress.settings.effectsMuted ? 'ON' : 'OFF';
+  musicMuteButton.setAttribute('aria-pressed', String(progress.settings.musicMuted));
+  effectsMuteButton.setAttribute('aria-pressed', String(progress.settings.effectsMuted));
+  renderQualitySelect.value = renderQuality;
+}
+
+function openSettings(returnTo = 'start') {
+  settingsReturnTo = returnTo;
+  startScreen.classList.add('hidden');
+  pauseScreen.classList.add('hidden');
+  settingsScreen.classList.remove('hidden');
+  refreshSettingsScreen();
+  settingsBackButton.focus();
+}
+
+function closeSettings() {
+  settingsScreen.classList.add('hidden');
+  if (settingsReturnTo === 'pause' && running) {
+    pauseScreen.classList.remove('hidden');
+    paused = true;
+  } else {
+    startScreen.classList.remove('hidden');
+    paused = false;
+  }
+}
+
+function updateLocalSettings(changes) {
+  progress.settings = { ...progress.settings, ...changes };
+  audioManager.setSettings(progress.settings);
+  persistProgress();
+  refreshSettingsScreen();
+}
+
+function makeArenaCard(arena) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = `arena-card${arena.id === selectedArenaId ? ' selected' : ''}`;
+  card.dataset.arenaId = arena.id;
+  card.setAttribute('aria-pressed', String(arena.id === selectedArenaId));
+  const preview = document.createElement('span');
+  preview.className = 'arena-preview';
+  preview.dataset.style = arena.style;
+  preview.setAttribute('aria-hidden', 'true');
+  preview.style.setProperty('--arena-sky', colorAsHex(arena.background));
+  preview.style.setProperty('--arena-floor', colorAsHex(arena.floor));
+  preview.style.setProperty('--arena-accent', colorAsHex(arena.accent));
+  const name = document.createElement('strong');
+  name.textContent = arena.name;
+  const subtitle = document.createElement('small');
+  subtitle.textContent = arena.subtitle;
+  const description = document.createElement('span');
+  description.textContent = arena.description;
+  card.append(preview, name, subtitle, description);
+  return card;
+}
+
+function renderArenaSelection() {
+  arenaGrid.replaceChildren(...ARENAS.map(makeArenaCard));
+  const selected = ARENAS.find((arena) => arena.id === selectedArenaId) ?? ARENAS[0];
+  arenaSelectedSummary.textContent = `SELECTED: ${selected.name.toUpperCase()}`;
+  const playerName = selection.playerOne?.character.name ?? 'Player fighter';
+  const opponentName = gameMode === 'versus'
+    ? selection.playerTwo?.character.name ?? 'Choose opponent'
+    : gameMode === 'training'
+      ? 'Training dummy'
+      : gameMode === 'arcade'
+        ? 'Arcade ladder'
+        : gameMode === 'story'
+          ? 'Story rival'
+          : 'Tournament bracket';
+  arenaMatchupSummary.textContent = `${playerName.toUpperCase()}  VS  ${opponentName.toUpperCase()}  ·  ${gameMode.toUpperCase()}`;
+  arenaStartButton.disabled = !selected;
+}
+
+function showArenaSelection() {
+  arenaEyebrow.textContent = gameMode === 'versus' ? 'FINAL STEP · CHOOSE YOUR STAGE' : 'STEP 02 · CHOOSE YOUR STAGE';
+  selectedArenaId = progress.settings.arenaId ?? DEFAULT_ARENA_ID;
+  startScreen.classList.add('hidden');
+  settingsScreen.classList.add('hidden');
+  universeScreen.classList.add('hidden');
+  characterScreen.classList.add('hidden');
+  arenaScreen.classList.remove('hidden');
+  renderArenaSelection();
+}
+
+function leaveArenaSelection() {
+  arenaScreen.classList.add('hidden');
+  characterScreen.classList.remove('hidden');
+  renderSelectionScreen();
+}
+
+function beginSelectedArena() {
+  if (!ARENAS.some((arena) => arena.id === selectedArenaId)) return;
+  progress.settings.arenaId = selectedArenaId;
+  setActiveArena(selectedArenaId);
+  persistProgress();
+  arenaScreen.classList.add('hidden');
+  if (gameMode === 'versus') begin();
+  else beginSinglePlayerMode();
 }
 
 function makeUniverseCard(universe, { selectedId = null, crossover = false } = {}) {
@@ -563,7 +683,7 @@ function renderSelectionScreen() {
   selectionElements.selectionBack.textContent = isOpponentStep ? 'Back to player one' : 'Back to universes';
   selectionElements.selectionNext.classList.toggle('hidden', isOpponentStep);
   selectionElements.selectionNext.disabled = !selection.playerOne;
-  selectionElements.selectionNext.textContent = isVersusMode ? 'Choose opponent' : `Start ${gameMode}`;
+  selectionElements.selectionNext.textContent = isVersusMode ? 'Choose opponent' : 'Choose arena';
   selectionElements.launchFight.classList.toggle('hidden', !isOpponentStep || !selection.playerTwo);
   selectionElements.selectionFeedback.textContent = isOpponentStep
     ? selection.playerTwo
@@ -574,7 +694,7 @@ function renderSelectionScreen() {
     : selection.playerOne
       ? isVersusMode
         ? 'Fighter selected. Continue to choose an opponent.'
-        : `Fighter selected. Continue to start ${gameMode}.`
+        : 'Fighter selected. Continue to choose an arena.'
       : 'Choose one of the five fighters.';
 }
 
@@ -1010,6 +1130,7 @@ function finishModeMatch(attacker) {
   roundTransitionTimer = 0;
   winnerFighter = attacker;
   setAction(attacker, 'victory', 999);
+  audioManager.playEffect('victory');
   updateRoundScore();
   announce(`${attacker.name} WINS`, 1.7);
 
@@ -1035,9 +1156,20 @@ function endRound(attacker) {
   updateRoundScore();
   announce(gameOver ? `${attacker.name} WINS THE MATCH` : `${attacker.name} TAKES ROUND ${round}`, gameOver ? 3 : 1.8);
   showToast(gameOver ? 'MATCH COMPLETE · PRESS R TO REMATCH' : 'ROUND COMPLETE · NEXT ROUND STARTING');
+  audioManager.playEffect(gameOver ? 'victory' : 'heavy');
   if (gameOver && gameMode === 'versus' && attacker === p1) {
     progress = recordVersusMatchWin(progress);
     persistProgress();
+  }
+  if (gameOver && gameMode === 'versus') {
+    showModeDialogue({
+      eyebrow: 'VERSUS · MATCH RESULT',
+      title: `${attacker.name} wins the set`,
+      body: 'The local best-of-three match is complete.',
+      details: `${p1.name} ${roundWins[0]} — ${roundWins[1]} ${p2.name}`,
+      continueLabel: 'REMATCH',
+      onContinue: begin,
+    });
   }
 }
 
@@ -1058,6 +1190,7 @@ function startDodge(fighter, opponent, direction = { x: 0, z: 0 }) {
   fighter.root.position.x = THREE.MathUtils.clamp(fighter.root.position.x + dx * 1.15, -7.2, 7.2);
   fighter.root.position.z = THREE.MathUtils.clamp(fighter.root.position.z + dz * 1.15, -3.2, 3.2);
   setAction(fighter, 'dodge', 0.34);
+  audioManager.playEffect('dodge');
   showToast(`${fighter.name} DODGES`);
   return true;
 }
@@ -1071,6 +1204,7 @@ function attack(attacker, defender, type) {
     showToast(`ULTIMATE NEEDS ${Math.ceil((move.meterCost ?? 100) - attacker.meter)}% MORE KI`);
     return;
   }
+  audioManager.playEffect(type);
 
   const distance = attacker.root.position.distanceTo(defender.root.position);
   const direction = Math.sign(defender.root.position.x - attacker.root.position.x) || (attacker === p1 ? 1 : -1);
@@ -1476,6 +1610,7 @@ function applySelectedFighter(fighter, pick, nameElement, statusElement, label) 
 function launchArena(playerOnePick, playerTwoPick, mode = gameMode) {
   if (!playerOnePick || !playerTwoPick) return false;
   gameMode = mode;
+  setActiveArena(progress.settings.arenaId ?? DEFAULT_ARENA_ID);
   cpuMode = mode !== 'training';
   applySelectedFighter(p1, playerOnePick, fighterOneNameEl, document.querySelector('#status1'), 'PLAYER 1');
   const playerTwoLabel = mode === 'training'
@@ -1491,6 +1626,7 @@ function launchArena(playerOnePick, playerTwoPick, mode = gameMode) {
         : mode === 'tournament'
           ? `TOURNAMENT · ${bracketRoundName(modeSession?.bracket?.currentRound ?? 0)}`
           : 'VERSUS';
+  activeArenaLabelElement.textContent = ARENAS.find((arena) => arena.id === activeArena.id)?.name ?? 'ARENA';
   running = true;
   paused = false;
   startScreen.classList.add('hidden');
@@ -1561,6 +1697,7 @@ function startSelectedMode(mode) {
   gameMode = mode;
   cpuDifficulty = progress.settings.cpuDifficulty;
   cpuDifficultySelect.value = cpuDifficulty;
+  selectedArenaId = progress.settings.arenaId ?? DEFAULT_ARENA_ID;
   progress.settings.lastMode = mode;
   persistProgress();
   selection.step = 1;
@@ -1783,6 +1920,26 @@ function demonstrateTrainingMove(type) {
 modeButtons.forEach((button) => {
   button.addEventListener('click', () => startSelectedMode(button.dataset.gameMode));
 });
+settingsOpenButton.addEventListener('click', () => openSettings('start'));
+settingsPauseOpenButton.addEventListener('click', () => openSettings('pause'));
+settingsBackButton.addEventListener('click', closeSettings);
+musicVolumeInput.addEventListener('input', () => {
+  const musicVolume = Number(musicVolumeInput.value);
+  updateLocalSettings({ musicVolume });
+  musicVolumeValue.value = `${Math.round(musicVolume * 100)}%`;
+});
+effectsVolumeInput.addEventListener('input', () => {
+  const effectsVolume = Number(effectsVolumeInput.value);
+  updateLocalSettings({ effectsVolume });
+  effectsVolumeValue.value = `${Math.round(effectsVolume * 100)}%`;
+});
+musicMuteButton.addEventListener('click', () => updateLocalSettings({ musicMuted: !progress.settings.musicMuted }));
+effectsMuteButton.addEventListener('click', () => updateLocalSettings({ effectsMuted: !progress.settings.effectsMuted }));
+renderQualitySelect.addEventListener('change', () => {
+  renderQuality = renderQualitySelect.value;
+  updateLocalSettings({ quality: renderQuality });
+  applyRenderQuality();
+});
 document.querySelector('#back-to-title').addEventListener('click', () => {
   universeScreen.classList.add('hidden');
   startScreen.classList.remove('hidden');
@@ -1837,7 +1994,7 @@ selectionElements.selectionBack.addEventListener('click', () => {
 selectionElements.selectionNext.addEventListener('click', () => {
   if (!selection.playerOne) return;
   if (gameMode !== 'versus') {
-    beginSinglePlayerMode();
+    showArenaSelection();
     return;
   }
   selection.step = 2;
@@ -1849,7 +2006,15 @@ selectionElements.selectionNext.addEventListener('click', () => {
   selectionElements.opponentUniverseSearch.value = '';
   renderSelectionScreen();
 });
-selectionElements.launchFight.addEventListener('click', begin);
+selectionElements.launchFight.addEventListener('click', showArenaSelection);
+arenaGrid.addEventListener('click', (event) => {
+  const card = event.target.closest('[data-arena-id]');
+  if (!card) return;
+  selectedArenaId = card.dataset.arenaId;
+  renderArenaSelection();
+});
+arenaBackButton.addEventListener('click', leaveArenaSelection);
+arenaStartButton.addEventListener('click', beginSelectedArena);
 cpuDifficultySelect.addEventListener('change', () => {
   cpuDifficulty = cpuDifficultySelect.value;
   progress.settings.cpuDifficulty = cpuDifficulty;
@@ -1868,6 +2033,11 @@ resetProgressButton.addEventListener('click', () => {
     progressWarning = null;
     cpuDifficulty = progress.settings.cpuDifficulty;
     cpuDifficultySelect.value = cpuDifficulty;
+    renderQuality = progress.settings.quality;
+    selectedArenaId = progress.settings.arenaId;
+    audioManager.setSettings(progress.settings);
+    applyRenderQuality();
+    setActiveArena(selectedArenaId);
     persistProgress();
     showToast('LOCAL PROGRESS RESET');
   } else {
@@ -1915,9 +2085,30 @@ document.querySelector('#change-fighters-button').addEventListener('click', () =
 });
 document.querySelector('#mode-menu-button').addEventListener('click', returnToModeMenu);
 
+addEventListener('pointerdown', () => audioManager.unlock(), { once: true });
+addEventListener('keydown', () => audioManager.unlock(), { once: true });
+addEventListener('pagehide', (event) => {
+  audioManager.destroy();
+  if (event.persisted) return;
+  activeArena.dispose();
+  p1.visual?.dispose();
+  p2.visual?.dispose();
+  renderer.dispose();
+}, { once: true });
+settingsScreen.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.stopPropagation();
+    closeSettings();
+  }
+});
+
 addEventListener('keydown', (event) => {
   if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
   const key = event.key.toLowerCase();
+  if (key === 'escape' && !settingsScreen.classList.contains('hidden')) {
+    closeSettings();
+    return;
+  }
   if (running && ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
   keys.add(key);
   if (running && !paused && !event.repeat) {
@@ -1963,11 +2154,15 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * 0.9);
+  applyRenderQuality();
 });
 
 addEventListener('gamepadconnected', (event) => showToast(`CONTROLLER CONNECTED: ${event.gamepad.id}`));
 addEventListener('gamepaddisconnected', () => showToast('CONTROLLER DISCONNECTED'));
 
 cpuDifficultySelect.value = cpuDifficulty;
+renderQuality = progress.settings.quality;
+selectedArenaId = progress.settings.arenaId;
+audioManager.setSettings(progress.settings);
+refreshSettingsScreen();
 refreshModeMenu();

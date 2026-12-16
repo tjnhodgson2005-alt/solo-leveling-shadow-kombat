@@ -18,7 +18,7 @@
           <div id="status1" class="status">PLAYER 1</div>
           <div id="combo1" class="combo-readout hidden" aria-live="polite"></div>
         </div>
-        <div class="round-label"><span id="active-mode-label" class="mode-chip">VERSUS</span>ROUND <span id="round">1</span><span class="match-score"><span id="score1">0</span>—<span id="score2">0</span></span></div>
+        <div class="round-label"><span class="round-meta"><span id="active-mode-label" class="mode-chip">VERSUS</span><small id="active-arena-label">RIFT DOJO</small></span>ROUND <span id="round">1</span><span class="match-score"><span id="score1">0</span>—<span id="score2">0</span></span></div>
         <div class="fighter-hud right">
           <div id="fighter-two-name" class="fighter-name">PLAYER TWO</div>
           <div class="health-track"><div id="health2" class="health-fill"></div></div>
@@ -46,6 +46,45 @@
         <p id="progress-summary" class="progress-summary" aria-live="polite"></p>
         <p id="save-notice" class="save-notice hidden" role="status" aria-live="polite"></p>
         <button id="reset-progress-button" class="reset-progress-button" type="button">RESET LOCAL PROGRESS</button>
+        <button id="settings-open" class="secondary-button settings-open-button" type="button">SETTINGS</button>
+      </section>
+
+      <section id="settings-screen" class="screen hidden" aria-labelledby="settings-heading">
+        <div class="settings-shell">
+          <p class="eyebrow">LOCAL OPTIONS · SAVED IN THIS BROWSER</p>
+          <h2 id="settings-heading">SETTINGS</h2>
+          <div class="settings-card">
+            <label class="setting-row" for="music-volume">
+              <span><strong>MUSIC LEVEL</strong><small>Original synthesized background music</small></span>
+              <input id="music-volume" type="range" min="0" max="1" step="0.01" />
+              <output id="music-volume-value" for="music-volume">20%</output>
+            </label>
+            <div class="setting-row">
+              <span><strong>MUSIC MUTE</strong><small>Silence music independently</small></span>
+              <button id="music-mute" class="setting-toggle" type="button" aria-pressed="false">OFF</button>
+            </div>
+            <label class="setting-row" for="effects-volume">
+              <span><strong>EFFECTS LEVEL</strong><small>Original synthesized combat sounds</small></span>
+              <input id="effects-volume" type="range" min="0" max="1" step="0.01" />
+              <output id="effects-volume-value" for="effects-volume">55%</output>
+            </label>
+            <div class="setting-row">
+              <span><strong>EFFECTS MUTE</strong><small>Silence combat sounds independently</small></span>
+              <button id="effects-mute" class="setting-toggle" type="button" aria-pressed="false">OFF</button>
+            </div>
+            <label class="setting-row" for="render-quality">
+              <span><strong>RENDER QUALITY</strong><small>Lower pixel load for slower devices</small></span>
+              <select id="render-quality">
+                <option value="performance">Performance</option>
+                <option value="balanced">Balanced</option>
+                <option value="detail">Detail</option>
+              </select>
+            </label>
+            <p id="audio-status" class="audio-status" role="status" aria-live="polite">Audio starts after your first interaction.</p>
+            <p class="settings-note">All audio is synthesized locally. The game does not load remote media or fonts.</p>
+          </div>
+          <button id="settings-back" class="secondary-button" type="button">BACK</button>
+        </div>
       </section>
 
       <section id="universe-screen" class="selection-screen hidden" aria-labelledby="universe-heading">
@@ -70,6 +109,30 @@
           <footer class="selection-footer">
             <span>56 UNIVERSES · 5 FIGHTERS EACH</span>
             <span>ALL ROSTERS RUN LOCALLY</span>
+          </footer>
+        </div>
+      </section>
+
+      <section id="arena-screen" class="selection-screen hidden" aria-labelledby="arena-heading">
+        <div class="selection-shell arena-shell">
+          <header class="selection-topbar">
+            <div>
+              <p id="arena-eyebrow" class="eyebrow">FINAL STEP · CHOOSE YOUR STAGE</p>
+              <h2 id="arena-heading" class="selection-heading">Choose a fighting arena</h2>
+            </div>
+            <span class="universe-total">THREE ORIGINAL STAGES</span>
+          </header>
+          <p id="arena-matchup-summary" class="arena-matchup-summary"></p>
+          <p id="arena-selected-summary" class="arena-selected-summary"></p>
+          <div id="arena-grid" class="arena-grid" role="group" aria-label="Fighting arenas"></div>
+          <div class="selection-actions">
+            <button id="arena-back" class="secondary-button" type="button">BACK TO FIGHTERS</button>
+            <span class="selection-feedback">Arena selection is saved locally.</span>
+            <button id="arena-start" class="primary-button" type="button">ENTER THE ARENA</button>
+          </div>
+          <footer class="selection-footer">
+            <span>ORIGINAL PROCEDURAL ENVIRONMENTS</span>
+            <span>GEOMETRY AND MATERIALS ARE REUSED</span>
           </footer>
         </div>
       </section>
@@ -156,6 +219,7 @@
         <button id="resume-button" class="primary-button">RESUME</button>
         <button id="restart-button" class="secondary-button">RESTART FIGHT</button>
         <button id="change-fighters-button" class="secondary-button">CHANGE FIGHTERS</button>
+        <button id="settings-pause-open" class="secondary-button">SETTINGS</button>
         <button id="mode-menu-button" class="secondary-button">RETURN TO MODES</button>
       </section>
 
