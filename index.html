@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090914" />
+    <title>Solo Leveling: Shadow Kombat</title>
+  </head>
+  <body>
+    <div id="game">
+      <div id="hud" class="hidden">
+        <div class="fighter-hud left">
+          <div class="fighter-name">SHADOW HUNTER</div>
+          <div class="health-track"><div id="health1" class="health-fill"></div></div>
+          <div id="status1" class="status">PLAYER 1</div>
+        </div>
+        <div class="round-label">ROUND <span id="round">1</span></div>
+        <div class="fighter-hud right">
+          <div class="fighter-name">DUNGEON KNIGHT</div>
+          <div class="health-track"><div id="health2" class="health-fill"></div></div>
+          <div id="status2" class="status">PLAYER 2 / CPU</div>
+        </div>
+        <div id="fight-message" aria-live="polite">FIGHT!</div>
+      </div>
+
+      <section id="start-screen" class="screen">
+        <div class="eyebrow">A FAN-MADE FIGHTING GAME PROTOTYPE</div>
+        <h1>SOLO LEVELING</h1>
+        <h2>SHADOW <span>KOMBAT</span></h2>
+        <p class="tagline">RISE FROM THE SHADOWS. CONQUER THE DUNGEONS.</p>
+        <button id="start-button" class="primary-button">ENTER THE ARENA</button>
+        <p class="small-note">Prototype build · Original placeholder fighters · More systems to come</p>
+      </section>
+
+      <section id="pause-screen" class="screen hidden">
+        <div class="eyebrow">BATTLE PAUSED</div>
+        <h2>PAUSED</h2>
+        <button id="resume-button" class="primary-button">RESUME</button>
+        <button id="restart-button" class="secondary-button">RESTART FIGHT</button>
+      </section>
+
+      <div id="controls" class="controls hidden">
+        <strong>PLAYER 1</strong> WASD move · J light · K heavy · L block · U special
+        <span class="control-divider">|</span>
+        <strong>PLAYER 2</strong> Arrows move · 1 light · 2 heavy · 3 block · 4 special
+        <span class="control-divider">|</span>
+        <strong>ESC</strong> pause
+      </div>
+      <div id="toast" class="toast"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
