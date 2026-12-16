@@ -423,6 +423,21 @@
   box-shadow: 0 0 0 9px rgba(18, 16, 25, .22), inset 0 0 24px color-mix(in srgb, var(--fighter-accent) 12%, transparent);
 }
 
+.character-portrait {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  max-height: 170px;
+  object-fit: contain;
+  padding: 5px 10px 0;
+  filter: drop-shadow(0 7px 12px color-mix(in srgb, var(--fighter-accent) 28%, transparent));
+}
+
+.character-card:has(.character-move-list) .character-art {
+  min-height: clamp(104px, 14vh, 158px);
+}
+
 .character-details {
   display: flex;
   flex: 1;
@@ -473,6 +488,39 @@
   letter-spacing: .015em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.character-move-list {
+  display: grid;
+  gap: 3px;
+  margin-top: auto;
+  padding-top: 3px;
+}
+
+.character-move {
+  display: grid;
+  grid-template-columns: 49px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 5px;
+  color: #e3d9e8;
+  background: rgba(17, 14, 23, .6);
+  border-left: 2px solid color-mix(in srgb, var(--fighter-accent) 72%, transparent);
+  font: 600 10px/1.1 "Rajdhani", "Arial Narrow", sans-serif;
+}
+
+.character-move small {
+  color: var(--fighter-accent);
+  font: 700 7px/1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.character-move > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fighter-slots {

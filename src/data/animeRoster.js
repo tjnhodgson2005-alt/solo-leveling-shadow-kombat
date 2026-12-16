@@ -1,5 +1,6 @@
 import { animeUniversesOne } from './animeUniversesOne.js';
 import { animeUniversesTwo } from './animeUniversesTwo.js';
+import { dragonBallFighters } from './dragonBallFighters.js';
 
 const hueOffsets = [0, 14, -14, 27, -27];
 const wordsIn = (value) => value.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -64,16 +65,21 @@ function normalizeUniverse(seed, order) {
     description: seed.blurb,
     accentColor: seed.accent,
     mark: makeMark(seed.name),
-    characters: seed.characters.map(([name, style, description, signatureAbility], slot) => ({
-      id: `${seed.id}-${slug(name)}`,
-      slot: slot + 1,
-      name,
-      style,
-      description,
-      signatureAbility,
-      color: shiftHue(seed.accent, hueOffsets[slot]),
-      accentColor: shiftHue(seed.accent, hueOffsets[slot] + 28),
-    })),
+    characters: seed.characters.map(([name, style, description, signatureAbility], slot) => {
+      const id = `${seed.id}-${slug(name)}`;
+      const combatProfile = dragonBallFighters[id] ?? null;
+      return {
+        id,
+        slot: slot + 1,
+        name,
+        style: combatProfile?.archetype ?? style,
+        description: combatProfile?.description ?? description,
+        signatureAbility: combatProfile?.moves.special.name ?? signatureAbility,
+        color: combatProfile?.palette.outfit ?? shiftHue(seed.accent, hueOffsets[slot]),
+        accentColor: combatProfile?.palette.aura ?? shiftHue(seed.accent, hueOffsets[slot] + 28),
+        combatProfile,
+      };
+    }),
   };
 }
 

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import './style.css';
 import './selection.css';
 import { animeUniverses, getAnimeUniverse, totalCharacterSlots } from './src/data/animeRoster.js';
+import { createFighterVisual } from './src/game/proceduralFighter.js';
+import { createCharacterPortrait } from './src/game/characterPortraits.js';
 
 const game = document.querySelector('#game');
 const startScreen = document.querySelector('#start-screen');
@@ -226,17 +228,29 @@ function makeCharacterCard(universe, character, selectedId) {
   card.dataset.characterId = character.id;
   card.style.setProperty('--accent-color', character.accentColor);
   card.setAttribute('aria-pressed', String(selectedId === character.id));
-  card.setAttribute('aria-label', `${character.name}, ${character.style}. ${character.description} Signature ability: ${character.signatureAbility}`);
+  const profileMoves = character.combatProfile
+    ? Object.values(character.combatProfile.moves).map((move) => move.name).join(', ')
+    : character.signatureAbility;
+  card.setAttribute('aria-label', `${character.name}, ${character.style}. ${character.description} Abilities: ${profileMoves}`);
 
   const portrait = document.createElement('span');
   portrait.className = 'character-art';
-  portrait.setAttribute('aria-label', `Placeholder portrait for ${character.name}`);
-  const monogram = character.name.split(/[\s"'’.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-  const mark = document.createElement('span');
-  mark.className = 'monogram';
-  mark.dataset.monogram = monogram;
-  mark.textContent = monogram;
-  portrait.append(mark);
+  const portraitSource = createCharacterPortrait(character);
+  if (portraitSource) {
+    const image = document.createElement('img');
+    image.className = 'character-portrait';
+    image.src = portraitSource;
+    image.alt = '';
+    image.setAttribute('aria-hidden', 'true');
+    portrait.append(image);
+  } else {
+    const monogram = character.name.split(/[\s"'’.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+    const mark = document.createElement('span');
+    mark.className = 'monogram';
+    mark.dataset.monogram = monogram;
+    mark.textContent = monogram;
+    portrait.append(mark);
+  }
 
   const details = document.createElement('span');
   details.className = 'character-details';
@@ -249,11 +263,29 @@ function makeCharacterCard(universe, character, selectedId) {
   const description = document.createElement('span');
   description.className = 'character-description';
   description.textContent = character.description;
-  const ability = document.createElement('span');
-  ability.className = 'character-ability';
-  ability.textContent = character.signatureAbility;
-  ability.title = `Signature ability: ${character.signatureAbility}`;
-  details.append(name, style, description, ability);
+  details.append(name, style, description);
+  if (character.combatProfile) {
+    const moveList = document.createElement('span');
+    moveList.className = 'character-move-list';
+    moveList.setAttribute('aria-label', 'Combat ability previews');
+    for (const type of ['light', 'heavy', 'special', 'ultimate']) {
+      const row = document.createElement('span');
+      row.className = 'character-move';
+      const label = document.createElement('small');
+      label.textContent = type;
+      const moveName = document.createElement('span');
+      moveName.textContent = character.combatProfile.moves[type].name;
+      row.append(label, moveName);
+      moveList.append(row);
+    }
+    details.append(moveList);
+  } else {
+    const ability = document.createElement('span');
+    ability.className = 'character-ability';
+    ability.textContent = character.signatureAbility;
+    ability.title = `Signature ability: ${character.signatureAbility}`;
+    details.append(ability);
+  }
   card.append(portrait, details);
   return card;
 }

@@ -1,0 +1,424 @@
+import * as THREE from 'three';
+
+const sharedGeometries = new Map();
+const sphereGeometry = new THREE.SphereGeometry(1, 14, 10);
+const unitY = new THREE.Vector3(0, 1, 0);
+const material = (color, options = {}) => new THREE.MeshStandardMaterial({
+  color,
+  roughness: 0.68,
+  metalness: 0.04,
+  ...options,
+});
+
+function getCapsule(radius, length) {
+  const key = `capsule-${radius}-${length}`;
+  if (!sharedGeometries.has(key)) {
+    sharedGeometries.set(key, new THREE.CapsuleGeometry(radius, length, 4, 8));
+  }
+  return sharedGeometries.get(key);
+}
+
+function getBox() {
+  if (!sharedGeometries.has('box')) sharedGeometries.set('box', new THREE.BoxGeometry(1, 1, 1));
+  return sharedGeometries.get('box');
+}
+
+function getCone(radius, height) {
+  const key = `cone-${radius}-${height}`;
+  if (!sharedGeometries.has(key)) {
+    sharedGeometries.set(key, new THREE.ConeGeometry(radius, height, 7, 1));
+  }
+  return sharedGeometries.get(key);
+}
+
+function addMesh(parent, geometry, mat, position, scale = [1, 1, 1], rotation = [0, 0, 0]) {
+  const mesh = new THREE.Mesh(geometry, mat);
+  mesh.position.set(...position);
+  mesh.scale.set(...scale);
+  mesh.rotation.set(...rotation);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addSphere(parent, mat, position, scale) {
+  return addMesh(parent, sphereGeometry, mat, position, scale);
+}
+
+function makeHairSpikes(parent, hairMat, style) {
+  const spike = (position, rotation, scale = [1, 1, 1]) =>
+    addMesh(parent, getCone(0.18, 0.52), hairMat, position, scale, rotation);
+
+  if (style === 'vegeta') {
+    addSphere(parent, hairMat, [0, 0.2, -0.015], [0.34, 0.23, 0.31]);
+    for (const [x, z, lean] of [[-0.22, -0.03, -0.25], [-0.1, -0.1, -0.1], [0, -0.12, 0], [0.12, -0.1, 0.1], [0.23, -0.02, 0.28]]) {
+      spike([x, 0.43, z], [0, 0, lean], [0.9, 1.05, 0.95]);
+    }
+    spike([0, 0.11, 0.25], [0.16, 0, Math.PI], [0.72, 0.68, 0.8]);
+    return;
+  }
+
+  if (style === 'gohan') {
+    addSphere(parent, hairMat, [0, 0.18, -0.015], [0.36, 0.23, 0.32]);
+    for (const [x, z, lean] of [[-0.27, -0.01, -0.46], [-0.16, -0.12, -0.24], [-0.03, -0.12, -0.08], [0.1, -0.1, 0.12], [0.23, -0.03, 0.36], [0.02, 0.04, 0.5]]) {
+      spike([x, 0.42, z], [0, 0, lean], [0.92, 1.12, 0.9]);
+    }
+    return;
+  }
+
+  if (style === 'frieza') {
+    addSphere(parent, hairMat, [0, 0.2, -0.01], [0.34, 0.2, 0.32]);
+    return;
+  }
+
+  if (style === 'piccolo') return;
+
+  addSphere(parent, hairMat, [0, 0.2, -0.015], [0.36, 0.22, 0.32]);
+  for (const [x, z, lean] of [[-0.28, -0.06, -0.4], [-0.18, -0.13, -0.23], [-0.06, -0.15, -0.08], [0.08, -0.14, 0.12], [0.2, -0.06, 0.34], [0.03, 0.02, 0.55]]) {
+    spike([x, 0.42, z], [0, 0, lean], [0.95, 1.18, 0.92]);
+  }
+}
+
+function createDragonBallDetails({ profile, bodyRig, modelRoot, materials, parts }) {
+  const type = profile.portrait;
+  const { outfitMat, trimMat, armorMat, skinMat, hairMat } = materials;
+
+  if (type === 'goku') {
+    const chestMark = addMesh(bodyRig, getBox(), trimMat, [0.22, 0.02, 0.34], [0.17, 0.25, 0.055]);
+    chestMark.rotation.z = -0.08;
+    addMesh(bodyRig, getBox(), materials.underlayerMat, [0, 0.35, 0.34], [0.43, 0.1, 0.06]);
+  }
+
+  if (type === 'vegeta') {
+    addMesh(bodyRig, getBox(), armorMat, [0, 0.08, 0.32], [0.78, 0.62, 0.14]);
+    addMesh(bodyRig, getBox(), trimMat, [0, -0.28, 0.405], [0.55, 0.07, 0.035]);
+    for (const side of [-1, 1]) {
+      addSphere(bodyRig, armorMat, [side * 0.49, 0.29, 0], [0.25, 0.19, 0.27]);
+      addSphere(bodyRig, trimMat, [side * 0.49, 0.19, 0], [0.25, 0.045, 0.27]);
+    }
+  }
+
+  if (type === 'gohan') {
+    addMesh(bodyRig, getBox(), materials.sashMat, [0, -0.38, 0], [0.77, 0.12, 0.52]);
+    addMesh(bodyRig, getBox(), materials.sashMat, [0.22, -0.48, 0.28], [0.12, 0.4, 0.05], [0, 0, -0.28]);
+  }
+
+  if (type === 'piccolo') {
+    const cape = addMesh(bodyRig, getCone(0.68, 1.1), armorMat, [0, 0.04, -0.28], [1, 1, 0.32], [Math.PI, 0, 0]);
+    cape.castShadow = false;
+    addSphere(parts.headGroup, armorMat, [0, 0.22, -0.02], [0.38, 0.19, 0.34]);
+    addMesh(parts.headGroup, getBox(), trimMat, [0, 0.18, 0.23], [0.54, 0.065, 0.3]);
+    for (const side of [-1, 1]) {
+      addMesh(parts.headGroup, getCone(0.07, 0.48), skinMat, [side * 0.08, 0.46, 0.12], [1, 1, 1], [0, 0, side * -0.08]);
+      addMesh(parts.headGroup, getCone(0.12, 0.24), skinMat, [side * 0.34, -0.02, 0], [1.1, 0.6, 0.6], [0, 0, side * Math.PI / 2]);
+      addSphere(bodyRig, materials.muscleMat, [side * 0.54, 0.22, 0.02], [0.15, 0.24, 0.2]);
+    }
+  }
+
+  if (type === 'frieza') {
+    addSphere(parts.headGroup, trimMat, [0, 0.19, -0.04], [0.34, 0.22, 0.32]);
+    for (const side of [-1, 1]) {
+      addMesh(parts.headGroup, getCone(0.12, 0.42), armorMat, [side * 0.3, 0.08, -0.03], [1, 1, 0.75], [0, 0, side * -0.45]);
+      addSphere(bodyRig, trimMat, [side * 0.46, 0.28, 0], [0.21, 0.18, 0.24]);
+    }
+    const tail = new THREE.Group();
+    tail.position.set(0, -0.42, -0.24);
+    bodyRig.add(tail);
+    for (let index = 0; index < 4; index += 1) {
+      addSphere(tail, index % 2 ? trimMat : skinMat, [0, -0.13 * index, -0.08 * index], [0.12 - index * 0.012, 0.18, 0.14]);
+    }
+    addMesh(tail, getCone(0.13, 0.3), trimMat, [0, -0.64, -0.38], [1, 1, 1], [Math.PI, 0, 0]);
+    parts.tail = tail;
+  }
+
+  if (type === 'goku' || type === 'vegeta' || type === 'gohan') {
+    makeHairSpikes(parts.headGroup, hairMat, type);
+  }
+
+  // Keep the clothing materials referenced so transformations can restore their base colors.
+  parts.outfitMat = outfitMat;
+}
+
+function addFace(headGroup, skinMat, darkMat, eyeMat, pupilMat, headScale) {
+  addSphere(headGroup, skinMat, [0, 0, 0], [0.31 * headScale, 0.35 * headScale, 0.3 * headScale]);
+  for (const side of [-1, 1]) {
+    addSphere(headGroup, eyeMat, [side * 0.115 * headScale, 0.015, 0.255 * headScale], [0.07, 0.038, 0.035]);
+    addSphere(headGroup, pupilMat, [side * 0.115 * headScale, 0.015, 0.285 * headScale], [0.025, 0.031, 0.016]);
+  }
+  addMesh(headGroup, getBox(), darkMat, [0, -0.12 * headScale, 0.26 * headScale], [0.12, 0.025, 0.025]);
+}
+
+function makeArm(bodyRig, side, upperMat, lowerMat, gloveMat) {
+  const shoulder = new THREE.Group();
+  shoulder.position.set(side * 0.45, 0.28, 0);
+  bodyRig.add(shoulder);
+  addMesh(shoulder, getCapsule(0.16, 0.38), upperMat, [0, -0.24, 0]);
+  const elbow = new THREE.Group();
+  elbow.position.y = -0.46;
+  shoulder.add(elbow);
+  addMesh(elbow, getCapsule(0.135, 0.34), lowerMat, [0, -0.22, 0]);
+  addSphere(elbow, gloveMat, [0, -0.46, 0.025], [0.15, 0.14, 0.16]);
+  return { shoulder, elbow, side };
+}
+
+function makeLeg(modelRoot, side, upperMat, lowerMat, bootMat) {
+  const hip = new THREE.Group();
+  hip.position.set(side * 0.22, 0.98, 0);
+  modelRoot.add(hip);
+  addMesh(hip, getCapsule(0.2, 0.35), upperMat, [0, -0.24, 0]);
+  const knee = new THREE.Group();
+  knee.position.y = -0.46;
+  hip.add(knee);
+  addMesh(knee, getCapsule(0.17, 0.32), lowerMat, [0, -0.22, 0]);
+  addMesh(knee, getBox(), bootMat, [0, -0.47, 0.09], [0.4, 0.17, 0.55]);
+  return { hip, knee, side };
+}
+
+export function createFighterVisual(root, { profile = null, color = '#66517e', accentColor = '#ad7aff' } = {}) {
+  const palette = profile?.palette ?? {
+    skin: '#d6ae97',
+    hair: '#201d2b',
+    outfit: color,
+    underlayer: '#24203b',
+    boots: '#302844',
+    trim: accentColor,
+    armor: accentColor,
+    aura: accentColor,
+  };
+  const model = profile?.model ?? { silhouette: 'standard', height: 1, width: 1, head: 1, armor: false };
+  const mats = {
+    skinMat: material(palette.skin),
+    hairMat: material(palette.hair, { roughness: 0.82 }),
+    outfitMat: material(palette.outfit),
+    underlayerMat: material(palette.underlayer ?? palette.outfit),
+    bootMat: material(palette.boots ?? palette.outfit),
+    trimMat: material(palette.trim ?? accentColor, { metalness: 0.16 }),
+    armorMat: material(palette.armor ?? palette.outfit, { metalness: 0.12 }),
+    auraMat: new THREE.MeshBasicMaterial({ color: palette.aura ?? accentColor, transparent: true, opacity: 0.35 }),
+    muscleMat: material(palette.muscle ?? palette.skin),
+    sashMat: material(palette.sash ?? '#b84351'),
+    plateMat: material(palette.plate ?? palette.armor ?? palette.outfit, { metalness: 0.1 }),
+    darkMat: material('#201d27'),
+    eyeMat: material('#f5f0e8', { roughness: 0.45 }),
+    pupilMat: material('#20202a', { roughness: 0.4 }),
+    hitFlashMat: material('#ffffff', { emissive: '#ffffff' }),
+  };
+  const modelRoot = new THREE.Group();
+  modelRoot.scale.set(model.width, model.height, model.width);
+  root.add(modelRoot);
+
+  const bodyRig = new THREE.Group();
+  bodyRig.position.y = 1.52;
+  modelRoot.add(bodyRig);
+  const torso = addMesh(bodyRig, getCapsule(0.4, 0.48), mats.outfitMat, [0, 0.02, 0], [1.02, 1, 0.78]);
+  const pelvis = addMesh(bodyRig, getCapsule(0.31, 0.16), mats.outfitMat, [0, -0.45, 0], [1.16, 0.72, 0.82]);
+  addMesh(bodyRig, getBox(), mats.trimMat, [0, -0.4, 0], [0.78, 0.12, 0.5]);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.88, 0);
+  bodyRig.add(headGroup);
+  addFace(headGroup, mats.skinMat, mats.darkMat, mats.eyeMat, mats.pupilMat, model.head ?? 1);
+  const faceDetails = new THREE.Group();
+  faceDetails.position.z = 0.002;
+  headGroup.add(faceDetails);
+
+  const arms = [-1, 1].map((side) => makeArm(
+    bodyRig,
+    side,
+    mats.outfitMat,
+    profile?.portrait === 'piccolo' || profile?.portrait === 'frieza' ? mats.skinMat : mats.underlayerMat,
+    mats.trimMat,
+  ));
+  const legs = [-1, 1].map((side) => makeLeg(modelRoot, side, mats.outfitMat, mats.underlayerMat, mats.bootMat));
+
+  const parts = { headGroup, tail: null, cape: null };
+  if (profile) {
+    createDragonBallDetails({ profile, bodyRig, modelRoot, materials: mats, parts });
+  } else {
+    addSphere(headGroup, mats.hairMat, [0, 0.2, -0.015], [0.34, 0.22, 0.31]);
+    for (const [x, z, lean] of [[-0.2, -0.02, -0.25], [0, -0.1, 0], [0.19, -0.01, 0.24]]) {
+      addMesh(headGroup, getCone(0.17, 0.42), mats.hairMat, [x, 0.42, z], [1, 1, 1], [0, 0, lean]);
+    }
+  }
+
+  const aura = addMesh(
+    root,
+    new THREE.TorusGeometry(0.76, 0.028, 5, 30),
+    mats.auraMat,
+    [0, 0.09, 0],
+    [1, 1, 1],
+    [Math.PI / 2, 0, 0],
+  );
+  aura.castShadow = false;
+  const auraWing = addMesh(
+    root,
+    new THREE.TorusGeometry(0.62, 0.018, 5, 26),
+    new THREE.MeshBasicMaterial({ color: palette.aura ?? accentColor, transparent: true, opacity: 0.12 }),
+    [0, 1.45, 0],
+    [1, 1.1, 1],
+    [0, 0, 0],
+  );
+  auraWing.castShadow = false;
+  const shadow = addMesh(
+    root,
+    new THREE.CircleGeometry(0.68, 20),
+    new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.4 }),
+    [0, 0.016, 0],
+    [1, 1, 1],
+    [-Math.PI / 2, 0, 0],
+  );
+  shadow.castShadow = false;
+
+  const base = {
+    hair: palette.hair,
+    skin: palette.skin,
+    aura: palette.aura ?? accentColor,
+    armor: palette.armor ?? palette.outfit,
+    underlayer: palette.underlayer ?? palette.outfit,
+  };
+  let transformed = false;
+
+  function setTransformation(active) {
+    transformed = Boolean(active && profile?.transformation);
+    const transformation = profile?.transformation;
+    mats.hairMat.color.set(transformed ? transformation.hairColor ?? base.hair : base.hair);
+    mats.skinMat.color.set(transformed ? transformation.skinColor ?? base.skin : base.skin);
+    mats.pupilMat.color.set(transformed ? transformation.eyeColor ?? '#20202a' : '#20202a');
+    mats.auraMat.color.set(transformed ? transformation.auraColor ?? base.aura : base.aura);
+    auraWing.material.color.set(transformed ? transformation.auraColor ?? base.aura : base.aura);
+    mats.auraMat.opacity = transformed ? 0.72 : 0.35;
+  }
+
+  function updatePose({
+    time = 0,
+    walking = false,
+    blocking = false,
+    action = null,
+    actionProgress = 0,
+    jumpHeight = 0,
+    victory = false,
+    hit = false,
+    transformed: isTransformed = transformed,
+  } = {}) {
+    const animation = profile?.animation ?? { bounce: 0.03, walkRate: 1, walkReach: 0.62, punchLean: 0.2, blockCrouch: 0.1, jumpTuck: 0.35 };
+    const phase = time * animation.walkRate;
+    const stride = walking ? Math.sin(phase * 8) * animation.walkReach : 0;
+    const bob = walking ? Math.abs(Math.sin(phase * 8)) * 0.035 : Math.sin(time * 3.2) * animation.bounce;
+    bodyRig.position.y = 1.52 + bob - (blocking ? animation.blockCrouch : 0);
+    bodyRig.rotation.set(0, Math.sin(time * 1.2) * 0.018, 0);
+    headGroup.rotation.set(Math.sin(time * 2.1) * 0.02, 0, 0);
+    arms[0].shoulder.rotation.set(stride * 0.28, 0, 0.06);
+    arms[1].shoulder.rotation.set(-stride * 0.28, 0, -0.06);
+    arms[0].elbow.rotation.x = 0;
+    arms[1].elbow.rotation.x = 0;
+    legs[0].hip.rotation.x = stride;
+    legs[1].hip.rotation.x = -stride;
+    legs.forEach((leg) => { leg.knee.rotation.x = Math.max(0, Math.sin(leg.hip.rotation.x)) * 0.35; });
+    if (parts.tail) parts.tail.rotation.set(Math.sin(time * 2.2) * 0.16, Math.sin(time * 1.3) * 0.22, Math.sin(time * 1.8) * 0.1);
+
+    if (blocking) {
+      arms[0].shoulder.rotation.set(-0.7, 0, 0.32);
+      arms[1].shoulder.rotation.set(-0.78, 0, -0.32);
+      arms[0].elbow.rotation.x = -0.48;
+      arms[1].elbow.rotation.x = -0.48;
+      bodyRig.rotation.x = 0.04;
+    }
+
+    if (jumpHeight > 0.02) {
+      bodyRig.rotation.x = -0.08;
+      arms[0].shoulder.rotation.set(-0.45, 0, 0.26);
+      arms[1].shoulder.rotation.set(-0.45, 0, -0.26);
+      legs[0].hip.rotation.x = animation.jumpTuck;
+      legs[1].hip.rotation.x = animation.jumpTuck;
+      legs[0].knee.rotation.x = -0.5;
+      legs[1].knee.rotation.x = -0.5;
+    }
+
+    if (action) {
+      const progress = THREE.MathUtils.clamp(actionProgress, 0, 1);
+      const strike = Math.sin(Math.PI * progress);
+      const extension = progress < 0.38 ? progress / 0.38 : Math.max(0, 1 - (progress - 0.38) / 0.62);
+      const drive = Math.max(0, extension);
+      if (action === 'punch') {
+        arms[1].shoulder.rotation.x = -1.12 * drive;
+        arms[1].shoulder.rotation.z = -0.16 - 0.12 * drive;
+        bodyRig.rotation.y = -animation.punchLean * drive;
+      } else if (action === 'tail' && parts.tail) {
+        parts.tail.rotation.y = -0.7 * strike;
+        arms[1].shoulder.rotation.x = -0.45 * drive;
+      } else if (action === 'point') {
+        arms[1].shoulder.rotation.x = -1.25 * drive;
+        arms[1].shoulder.rotation.z = -0.2;
+        arms[1].elbow.rotation.x = -0.12;
+        bodyRig.rotation.y = -0.12 * drive;
+      } else if (action === 'heavy') {
+        arms[0].shoulder.rotation.x = -0.82 * drive;
+        arms[1].shoulder.rotation.x = -1.0 * drive;
+        bodyRig.rotation.y = -0.16 * strike;
+        bodyRig.rotation.x = -0.08 * drive;
+      } else if (action === 'beam' || action === 'ultimate') {
+        const charge = Math.sin(Math.PI * progress);
+        const pose = action === 'ultimate' && progress < 0.3 ? 0.45 + charge * 0.4 : 1;
+        arms[0].shoulder.rotation.x = -1.05 * pose;
+        arms[1].shoulder.rotation.x = -1.05 * pose;
+        arms[0].shoulder.rotation.z = 0.2;
+        arms[1].shoulder.rotation.z = -0.2;
+        bodyRig.rotation.y = -0.08 * strike;
+      }
+      if (isTransformed) bodyRig.position.y += Math.sin(progress * Math.PI) * 0.025;
+    }
+
+    if (hit) bodyRig.rotation.z = Math.sin(time * 42) * 0.11;
+    if (victory) {
+      const style = animation.victory ?? 'raised-fist';
+      if (style === 'crossed-arms') {
+        arms[0].shoulder.rotation.set(-0.5, 0, 0.52);
+        arms[1].shoulder.rotation.set(-0.5, 0, -0.52);
+      } else if (style === 'open-palm') {
+        arms[0].shoulder.rotation.z = 0.8;
+        arms[1].shoulder.rotation.z = -0.8;
+        arms[0].shoulder.rotation.x = -0.3;
+        arms[1].shoulder.rotation.x = -0.3;
+      } else if (style === 'cape-open') {
+        arms[0].shoulder.rotation.z = 0.9;
+        arms[1].shoulder.rotation.z = -0.9;
+        bodyRig.rotation.y = Math.sin(time) * 0.1;
+      } else if (style === 'hovering-bow') {
+        bodyRig.rotation.x = Math.sin(time * 1.2) * 0.16;
+        arms[0].shoulder.rotation.x = -0.35;
+        arms[1].shoulder.rotation.x = -0.35;
+      } else {
+        arms[0].shoulder.rotation.z = 0.1;
+        arms[1].shoulder.rotation.z = -1.2;
+        arms[1].shoulder.rotation.x = -0.35;
+      }
+      legs[0].hip.rotation.x = -0.08;
+      legs[1].hip.rotation.x = -0.08;
+    }
+
+    aura.rotation.z = Math.sin(time * 1.7) * 0.08;
+    aura.scale.setScalar(isTransformed ? 1.08 + Math.sin(time * 9) * 0.07 : 1);
+    auraWing.material.opacity = isTransformed ? 0.26 + Math.sin(time * 8) * 0.09 : 0.08;
+    auraWing.rotation.y = time * (isTransformed ? 0.9 : 0.32);
+    mats.outfitMat.emissive.set(hit ? '#ffffff' : '#000000');
+    mats.outfitMat.emissiveIntensity = hit ? 0.65 : 0;
+  }
+
+  return {
+    modelRoot,
+    torso,
+    pelvis,
+    aura,
+    updatePose,
+    setTransformation,
+    dispose() {
+      modelRoot.removeFromParent();
+      root.remove(aura, auraWing, shadow);
+      for (const mat of Object.values(mats)) mat.dispose();
+      auraWing.material.dispose();
+      shadow.material.dispose();
+      aura.geometry.dispose();
+    },
+  };
+}
