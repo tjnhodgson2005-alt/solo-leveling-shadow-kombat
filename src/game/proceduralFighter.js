@@ -77,6 +77,73 @@ function makeHairSpikes(parent, hairMat, style) {
   }
 }
 
+function makePlaceholderHair(parent, hairMat, style) {
+  const spike = (position, rotation, scale = [1, 1, 1]) =>
+    addMesh(parent, getCone(0.17, 0.46), hairMat, position, scale, rotation);
+  const cap = addSphere(parent, hairMat, [0, 0.2, -0.02], [0.36, 0.23, 0.33]);
+
+  if (style === 'curled') {
+    for (const [x, y, z, size] of [
+      [-0.24, 0.27, 0, 0.2], [-0.1, 0.35, -0.02, 0.22], [0.08, 0.35, -0.02, 0.22], [0.24, 0.26, 0, 0.2],
+    ]) addSphere(parent, hairMat, [x, y, z], [size, size, size]);
+    return;
+  }
+
+  if (style === 'hooded') {
+    cap.scale.set(0.44, 0.34, 0.38);
+    addMesh(parent, getBox(), hairMat, [0, -0.06, 0.2], [0.54, 0.08, 0.16]);
+    return;
+  }
+
+  if (style === 'horned') {
+    spike([-0.25, 0.42, -0.02], [0, 0, 0.36], [0.85, 1.18, 0.9]);
+    spike([0.25, 0.42, -0.02], [0, 0, -0.36], [0.85, 1.18, 0.9]);
+    return;
+  }
+
+  if (style === 'crest') {
+    spike([0, 0.47, 0.03], [0.16, 0, 0], [1.05, 1.35, 1]);
+    spike([-0.18, 0.37, 0], [0, 0, 0.38], [0.8, 0.9, 0.8]);
+    spike([0.18, 0.37, 0], [0, 0, -0.38], [0.8, 0.9, 0.8]);
+    return;
+  }
+
+  if (style === 'swept') {
+    spike([-0.18, 0.34, 0.05], [0.3, 0, 0.52], [1.1, 1.05, 1]);
+    spike([0.02, 0.42, -0.02], [0.18, 0, 0.25], [1, 1.15, 0.9]);
+    spike([0.2, 0.35, -0.03], [0, 0, -0.2], [0.8, 1, 0.8]);
+    return;
+  }
+
+  for (const [x, z, lean] of [[-0.27, 0, 0.42], [-0.12, -0.1, 0.2], [0.05, -0.12, -0.05], [0.22, -0.02, -0.3]]) {
+    spike([x, 0.4, z], [0, 0, lean]);
+  }
+}
+
+function createPlaceholderDetails({ profile, bodyRig, materials, parts }) {
+  const { model } = profile;
+  const { trimMat, armorMat, underlayerMat, hairMat } = materials;
+  makePlaceholderHair(parts.headGroup, hairMat, model.hairStyle ?? 'spiked');
+
+  if (model.armor) {
+    for (const side of [-1, 1]) {
+      addSphere(bodyRig, armorMat, [side * 0.48, 0.25, 0], [0.23, 0.2, 0.27]);
+      addMesh(bodyRig, getBox(), trimMat, [side * 0.48, 0.13, 0.22], [0.23, 0.04, 0.04]);
+    }
+  }
+
+  if (model.accessory === 'cape') {
+    parts.cape = addMesh(bodyRig, getCone(0.64, 1.12), armorMat, [0, 0.02, -0.32], [1, 1, 0.34], [Math.PI, 0, 0]);
+  } else if (model.accessory === 'scarf') {
+    addMesh(bodyRig, getBox(), trimMat, [0, 0.35, 0.28], [0.64, 0.09, 0.08], [0, 0, 0.04]);
+  } else if (model.accessory === 'headband') {
+    addMesh(parts.headGroup, getBox(), trimMat, [0, 0.14, 0.27], [0.55, 0.07, 0.07]);
+  } else if (model.accessory === 'sash') {
+    addMesh(bodyRig, getBox(), trimMat, [0, -0.38, 0], [0.77, 0.12, 0.51]);
+    addMesh(bodyRig, getBox(), underlayerMat, [0.24, -0.49, 0.27], [0.12, 0.36, 0.045], [0, 0, -0.25]);
+  }
+}
+
 function createDragonBallDetails({ profile, bodyRig, modelRoot, materials, parts }) {
   const type = profile.portrait;
   const { trimMat, armorMat, skinMat, hairMat } = materials;
@@ -222,8 +289,10 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
   const legs = [-1, 1].map((side) => makeLeg(modelRoot, side, mats.outfitMat, mats.underlayerMat, mats.bootMat));
 
   const parts = { headGroup, tail: null, cape: null };
-  if (profile) {
+  if (profile?.portrait && profile.portrait !== 'placeholder') {
     createDragonBallDetails({ profile, bodyRig, modelRoot, materials: mats, parts });
+  } else if (profile) {
+    createPlaceholderDetails({ profile, bodyRig, materials: mats, parts });
   } else {
     addSphere(headGroup, mats.hairMat, [0, 0.2, -0.015], [0.34, 0.22, 0.31]);
     for (const [x, z, lean] of [[-0.2, -0.02, -0.25], [0, -0.1, 0], [0.19, -0.01, 0.24]]) {
@@ -333,6 +402,10 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
         arms[1].shoulder.rotation.x = -1.12 * drive;
         arms[1].shoulder.rotation.z = -0.16 - 0.12 * drive;
         bodyRig.rotation.y = -animation.punchLean * drive;
+      } else if (action === 'slash') {
+        arms[1].shoulder.rotation.x = -0.95 * drive;
+        arms[1].shoulder.rotation.z = -0.68 * strike;
+        bodyRig.rotation.y = -0.5 * strike;
       } else if (action === 'tail' && parts.tail) {
         parts.tail.rotation.y = -0.7 * strike;
         arms[1].shoulder.rotation.x = -0.45 * drive;
@@ -354,6 +427,12 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
         arms[0].shoulder.rotation.z = 0.2;
         arms[1].shoulder.rotation.z = -0.2;
         bodyRig.rotation.y = -0.08 * strike;
+      } else if (action === 'dodge') {
+        bodyRig.rotation.z = Math.sin(progress * Math.PI * 2) * 0.42;
+        legs[0].hip.rotation.z = -0.32;
+        legs[1].hip.rotation.z = 0.28;
+        arms[0].shoulder.rotation.x = -0.48;
+        arms[1].shoulder.rotation.x = -0.48;
       }
       if (isTransformed) bodyRig.position.y += Math.sin(progress * Math.PI) * 0.025;
     }

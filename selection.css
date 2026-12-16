@@ -478,6 +478,13 @@
   -webkit-line-clamp: 2;
 }
 
+.character-stats {
+  color: #ddd3c1;
+  font: 700 9px/1.25 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .03em;
+  white-space: nowrap;
+}
+
 .character-ability {
   display: -webkit-box;
   overflow: hidden;
@@ -521,6 +528,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.character-profile-status {
+  margin-top: 3px;
+  color: #a79aaa;
+  font: 700 7px/1.2 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .045em;
 }
 
 .fighter-slots {
@@ -630,6 +644,36 @@
   background: rgba(255, 128, 110, .13);
   border-color: rgba(255, 128, 110, .37);
   box-shadow: inset 0 -2px 0 var(--rift-coral);
+}
+
+.cpu-difficulty-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 9px;
+  color: var(--rift-gold);
+  background: rgba(17, 15, 24, .82);
+  border: 1px solid var(--rift-line);
+  font: 700 8px/1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .1em;
+}
+
+@media (max-width: 760px) {
+  .cpu-difficulty-control {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+.cpu-difficulty-control select {
+  min-width: 92px;
+  padding: 6px 8px;
+  color: var(--rift-paper);
+  background: #221d2d;
+  border: 1px solid rgba(237, 200, 121, .28);
+  font: 700 11px/1 "Rajdhani", "Arial Narrow", sans-serif;
 }
 
 .opponent-universe-panel {

@@ -4,6 +4,7 @@ import './selection.css';
 import { animeUniverses, getAnimeUniverse, totalCharacterSlots } from './src/data/animeRoster.js';
 import { createFighterVisual } from './src/game/proceduralFighter.js';
 import { createCharacterPortrait } from './src/game/characterPortraits.js';
+import { calculateDamage, chooseCpuAction, getCpuDifficulty, separateFighters } from './src/game/combatRules.js';
 
 const game = document.querySelector('#game');
 const startScreen = document.querySelector('#start-screen');
@@ -20,6 +21,12 @@ const meter1El = document.querySelector('#meter1');
 const meter2El = document.querySelector('#meter2');
 const meterLabel1El = document.querySelector('#meter-label1');
 const meterLabel2El = document.querySelector('#meter-label2');
+const combo1El = document.querySelector('#combo1');
+const combo2El = document.querySelector('#combo2');
+const roundElement = document.querySelector('#round');
+const score1Element = document.querySelector('#score1');
+const score2Element = document.querySelector('#score2');
+const cpuDifficultySelect = document.querySelector('#cpu-difficulty');
 const fighterOneNameEl = document.querySelector('#fighter-one-name');
 const fighterTwoNameEl = document.querySelector('#fighter-two-name');
 const universeGrid = document.querySelector('#universe-grid');
@@ -111,6 +118,15 @@ function makeFighter({ name, color, accent, x, facing }) {
     transformed: false,
     transformTimer: 0,
     transformCooldown: 0,
+    evadeTimer: 0,
+    dodgeCooldown: 0,
+    blockTimer: 0,
+    stunTimer: 0,
+    knockbackVelocity: 0,
+    comboCount: 0,
+    comboDamage: 0,
+    comboTimer: 0,
+    cpuThinkTimer: 0,
   };
   fighter.visual = createFighterVisual(root, { color: colorAsHex(color), accentColor: colorAsHex(accent) });
   return fighter;
@@ -125,6 +141,9 @@ let paused = false;
 let gameOver = false;
 let lastTime = 0;
 let round = 1;
+const roundWins = [0, 0];
+let roundOver = false;
+let roundTransitionTimer = 0;
 let toastTimer = 0;
 let messageTimer = 0;
 let fightTime = 0;
@@ -134,7 +153,9 @@ const attackEffects = [];
 let gamepadJumpWasPressed = false;
 let gamepadUltimateWasPressed = false;
 let gamepadTransformWasPressed = false;
+let gamepadDodgeWasPressed = false;
 let cpuMode = true;
+let cpuDifficulty = 'normal';
 const selection = {
   primaryUniverseId: null,
   crossoverUniverseId: null,
@@ -197,16 +218,23 @@ function makeUniverseCard(universe, { selectedId = null, crossover = false } = {
 }
 
 function makeCharacterCard(universe, character, selectedId) {
+  const profile = character.combatProfile;
   const card = document.createElement('button');
   card.type = 'button';
   card.className = `character-card${selectedId === character.id ? ' selected' : ''}`;
   card.dataset.characterId = character.id;
   card.style.setProperty('--accent-color', character.accentColor);
   card.setAttribute('aria-pressed', String(selectedId === character.id));
-  const profileMoves = character.combatProfile
-    ? Object.values(character.combatProfile.moves).map((move) => move.name).join(', ')
+  const profileMoves = profile
+    ? Object.values(profile.moves).map((move) => move.name).join(', ')
     : character.signatureAbility;
-  card.setAttribute('aria-label', `${character.name}, ${character.style}. ${character.description} Abilities: ${profileMoves}`);
+  const statSummary = profile?.stats
+    ? `Power ${profile.stats.power}, speed ${profile.stats.speed}, defense ${profile.stats.defense}, range ${profile.stats.range}.`
+    : '';
+  const reviewSummary = profile?.referenceStatus
+    ? 'Profile and ability data are prototype placeholders and have not been externally verified.'
+    : '';
+  card.setAttribute('aria-label', `${character.name}, ${character.style}. ${character.description} ${statSummary} Abilities: ${profileMoves}. ${reviewSummary}`);
 
   const portrait = document.createElement('span');
   portrait.className = 'character-art';
@@ -239,14 +267,20 @@ function makeCharacterCard(universe, character, selectedId) {
   description.className = 'character-description';
   description.textContent = character.description;
   details.append(name, style, description);
-  if (character.combatProfile) {
+  if (profile) {
+    if (profile.stats) {
+      const stats = document.createElement('span');
+      stats.className = 'character-stats';
+      stats.textContent = `POW ${profile.stats.power} · SPD ${profile.stats.speed} · DEF ${profile.stats.defense} · RNG ${profile.stats.range}`;
+      details.append(stats);
+    }
     const moveList = document.createElement('span');
     moveList.className = 'character-move-list';
     moveList.setAttribute('aria-label', 'Combat ability previews');
     for (const type of ['light', 'heavy', 'special', 'ultimate']) {
       const row = document.createElement('span');
       row.className = 'character-move';
-      const move = character.combatProfile.moves[type];
+      const move = profile.moves[type];
       row.title = `${move.name}: ${move.description}`;
       row.setAttribute('aria-label', `${type} attack: ${move.name}. ${move.description}`);
       const label = document.createElement('small');
@@ -257,6 +291,12 @@ function makeCharacterCard(universe, character, selectedId) {
       moveList.append(row);
     }
     details.append(moveList);
+    const profileStatus = document.createElement('small');
+    profileStatus.className = 'character-profile-status';
+    profileStatus.textContent = profile.referenceStatus === 'prototype-move-data'
+      ? 'PROCEDURAL MODEL · MOVE DETAILS ARE PROTOTYPES'
+      : 'ORIGINAL PLACEHOLDER PROFILE · SOURCE REVIEW NEEDED';
+    details.append(profileStatus);
   } else {
     const ability = document.createElement('span');
     ability.className = 'character-ability';
@@ -446,6 +486,20 @@ function updateHealth() {
   health2El.style.width = `${Math.max(0, p2.health)}%`;
 }
 
+function updateRoundScore() {
+  roundElement.textContent = String(round);
+  score1Element.textContent = String(roundWins[0]);
+  score2Element.textContent = String(roundWins[1]);
+}
+
+function updateCombos() {
+  for (const [fighter, element] of [[p1, combo1El], [p2, combo2El]]) {
+    const show = fighter.comboCount >= 2 && fighter.comboTimer > 0;
+    element.textContent = show ? `${fighter.comboCount} HIT · ${fighter.comboDamage} DAMAGE` : '';
+    element.classList.toggle('hidden', !show);
+  }
+}
+
 function updateMeters() {
   for (const [fighter, meter, label] of [[p1, meter1El, meterLabel1El], [p2, meter2El, meterLabel2El]]) {
     meter.style.width = `${Math.min(100, fighter.meter)}%`;
@@ -491,15 +545,10 @@ function toggleTransformation(fighter, statusElement) {
   updateMeters();
 }
 
-function resetFight() {
-  for (const effect of attackEffects) {
-    effect.group.traverse((node) => {
-      if (node.isMesh) node.geometry.dispose();
-    });
-    effect.group.removeFromParent();
-    effect.material.dispose();
-  }
-  attackEffects.length = 0;
+function resetRound() {
+  roundOver = false;
+  gameOver = false;
+  roundTransitionTimer = 0;
   winnerFighter = null;
   cinematicTimer = 0;
   fightTime = 0;
@@ -517,22 +566,47 @@ function resetFight() {
     fighter.attackTimer = 0;
     fighter.currentAction = null;
     fighter.blocking = false;
+    fighter.blockTimer = 0;
     fighter.hitFlash = 0;
+    fighter.stunTimer = 0;
+    fighter.knockbackVelocity = 0;
+    fighter.evadeTimer = 0;
+    fighter.dodgeCooldown = 0;
+    fighter.comboCount = 0;
+    fighter.comboDamage = 0;
+    fighter.comboTimer = 0;
     fighter.jumpQueued = false;
     fighter.jumpTimer = 0;
     fighter.transformTimer = 0;
     fighter.transformCooldown = 0;
     fighter.transformed = false;
+    fighter.cpuThinkTimer = 0;
     fighter.visual.setTransformation(false);
   }
-  gameOver = false;
   updateHealth();
   updateMeters();
+  updateCombos();
+  updateRoundScore();
   updateFighterStatus(p1, document.querySelector('#status1'));
   updateFighterStatus(p2, document.querySelector('#status2'));
   camera.position.set(0, 7.5, 14.5);
   camera.lookAt(0, 1.3, 0);
-  announce('FIGHT!', 1.2);
+  announce(`ROUND ${round} · FIGHT!`, 1.2);
+}
+
+function resetFight() {
+  for (const effect of attackEffects) {
+    effect.group.traverse((node) => {
+      if (node.isMesh) node.geometry.dispose();
+    });
+    effect.group.removeFromParent();
+    effect.material.dispose();
+  }
+  attackEffects.length = 0;
+  round = 1;
+  roundWins[0] = 0;
+  roundWins[1] = 0;
+  resetRound();
 }
 
 function createAttackEffect(attacker, defender, move, isUltimate) {
@@ -546,7 +620,17 @@ function createAttackEffect(attacker, defender, move, isUltimate) {
   const midpoint = start.clone().add(end).multiplyScalar(0.5);
   const style = move.effect ?? 'beam';
 
-  if (style === 'orb' || style === 'orb-storm') {
+  if (style === 'ring' || style === 'slash') {
+    group.position.copy(end);
+    const shape = style === 'ring'
+      ? new THREE.TorusGeometry(isUltimate ? 0.72 : 0.48, 0.065, 6, 28)
+      : new THREE.BoxGeometry(isUltimate ? 1.35 : 0.9, 0.08, 0.08);
+    const mark = new THREE.Mesh(shape, effectMaterial);
+    mark.rotation.set(style === 'ring' ? Math.PI / 2 : 0.4, 0, style === 'slash' ? -0.62 : 0);
+    group.add(mark);
+    const flare = new THREE.Mesh(new THREE.SphereGeometry(isUltimate ? 0.32 : 0.2, 9, 7), effectMaterial);
+    group.add(flare);
+  } else if (style === 'orb' || style === 'orb-storm') {
     group.position.copy(end).add(new THREE.Vector3(0, style === 'orb' ? 1 : 0.3, 0));
     const count = style === 'orb-storm' ? 7 : 1;
     for (let index = 0; index < count; index += 1) {
@@ -604,8 +688,43 @@ function updateAttackEffects(dt) {
   }
 }
 
+function endRound(attacker) {
+  if (roundOver) return;
+  const winnerIndex = attacker === p1 ? 0 : 1;
+  roundWins[winnerIndex] += 1;
+  roundOver = true;
+  winnerFighter = attacker;
+  setAction(attacker, 'victory', 999);
+  gameOver = roundWins[winnerIndex] >= 2;
+  roundTransitionTimer = gameOver ? 0 : 2.2;
+  updateRoundScore();
+  announce(gameOver ? `${attacker.name} WINS THE MATCH` : `${attacker.name} TAKES ROUND ${round}`, gameOver ? 3 : 1.8);
+  showToast(gameOver ? 'MATCH COMPLETE · PRESS R TO REMATCH' : 'ROUND COMPLETE · NEXT ROUND STARTING');
+}
+
+function startDodge(fighter, opponent, direction = { x: 0, z: 0 }) {
+  if (!running || paused || roundOver || fighter.dodgeCooldown > 0 || fighter.attackTimer > 0) return false;
+  let dx = direction.x;
+  let dz = direction.z;
+  if (Math.hypot(dx, dz) < 0.1) {
+    dx = fighter.root.position.x - opponent.root.position.x;
+    dz = fighter.root.position.z - opponent.root.position.z;
+  }
+  const length = Math.hypot(dx, dz) || 1;
+  dx /= length;
+  dz /= length;
+  fighter.dodgeCooldown = 1.25;
+  fighter.evadeTimer = 0.28;
+  fighter.blockTimer = 0;
+  fighter.root.position.x = THREE.MathUtils.clamp(fighter.root.position.x + dx * 1.15, -7.2, 7.2);
+  fighter.root.position.z = THREE.MathUtils.clamp(fighter.root.position.z + dz * 1.15, -3.2, 3.2);
+  setAction(fighter, 'dodge', 0.34);
+  showToast(`${fighter.name} DODGES`);
+  return true;
+}
+
 function attack(attacker, defender, type) {
-  if (!running || paused || gameOver || attacker.attackCooldown > 0) return;
+  if (!running || paused || roundOver || attacker.attackCooldown > 0) return;
   const move = attacker.profile?.moves[type] ?? genericMoves[type];
   if (!move) return;
   if (type === 'special' && attacker.specialCooldown > 0) return;
@@ -626,33 +745,60 @@ function attack(attacker, defender, type) {
   if (isUltimate) attacker.meter = Math.max(0, attacker.meter - (move.meterCost ?? 100));
   else attacker.meter = Math.min(100, attacker.meter + (type === 'heavy' ? 7 : 4));
   setAction(attacker, move.animation, actionDuration);
-  attacker.root.position.x += direction * (isSpecial || isUltimate ? 0.28 : 0.16);
+  const approachLunge = distance > move.range ? Math.min(0.58, 0.16 + (distance - move.range) * 0.16) : 0.16;
+  attacker.root.position.x = THREE.MathUtils.clamp(
+    attacker.root.position.x + direction * (isSpecial || isUltimate ? 0.28 : approachLunge),
+    -7.2,
+    7.2,
+  );
 
   if (distance <= move.range) {
+    if (defender.evadeTimer > 0) {
+      if (isSpecial || isUltimate) createAttackEffect(attacker, defender, move, isUltimate);
+      showToast(`${defender.name} EVADED ${move.name.toUpperCase()}`);
+      updateMeters();
+      return;
+    }
     const blocked = defender.blocking;
     const mitigation = isUltimate ? 0.42 : isSpecial ? 0.4 : 0.18;
-    const damage = Math.round(move.damage * boost);
-    const actualDamage = blocked ? Math.max(1, Math.round(damage * mitigation)) : damage;
+    const actualDamage = calculateDamage({
+      baseDamage: move.damage,
+      power: (attacker.profile?.stats?.power ?? 75) * boost,
+      defense: defender.profile?.stats?.defense ?? 75,
+      blocked,
+      blockMultiplier: mitigation,
+    });
     defender.health = Math.max(0, defender.health - actualDamage);
     defender.hitFlash = 0.16;
-    if (!blocked) setAction(defender, 'hit', 0.22);
-    defender.root.position.x += direction * (blocked ? 0.08 : isSpecial || isUltimate ? 0.5 : 0.24);
+    if (!blocked) {
+      defender.stunTimer = Math.max(defender.stunTimer, 0.22);
+      setAction(defender, 'hit', 0.22);
+      defender.knockbackVelocity += direction * (isSpecial || isUltimate ? 1.45 : 0.95);
+      attacker.comboCount = attacker.comboTimer > 0 ? attacker.comboCount + 1 : 1;
+      attacker.comboDamage += actualDamage;
+      attacker.comboTimer = 1.45;
+    } else {
+      attacker.comboCount = 0;
+      attacker.comboDamage = 0;
+      attacker.comboTimer = 0;
+      defender.knockbackVelocity += direction * 0.3;
+    }
     defender.meter = Math.min(100, defender.meter + Math.max(5, actualDamage * 0.48));
     attacker.meter = Math.min(100, attacker.meter + 7);
     updateHealth();
     updateMeters();
+    updateCombos();
     if (isSpecial || isUltimate) {
       createAttackEffect(attacker, defender, move, isUltimate);
       announce(move.name.toUpperCase(), isUltimate ? 1.4 : 0.9);
     }
-    showToast(blocked ? `BLOCKED · ${actualDamage} DAMAGE` : `${move.name.toUpperCase()} · ${actualDamage} DAMAGE`);
+    const comboText = !blocked && attacker.comboCount >= 2 ? ` · ${attacker.comboCount} HIT COMBO` : '';
+    showToast(blocked
+      ? `BLOCKED · ${actualDamage} DAMAGE`
+      : `${move.name.toUpperCase()} · ${actualDamage} DAMAGE${comboText}`);
     if (isUltimate) cinematicTimer = 1.25;
     if (defender.health <= 0) {
-      gameOver = true;
-      winnerFighter = attacker;
-      setAction(attacker, 'victory', 999);
-      announce(`${attacker.name} WINS`, 3);
-      showToast('ROUND COMPLETE · PRESS R TO REMATCH');
+      endRound(attacker);
     }
   } else {
     showToast(`${move.name.toUpperCase()} · OUT OF RANGE`);
@@ -665,9 +811,16 @@ function toggleTransformationFor(fighter) {
 }
 
 function moveFighter(fighter, dx, dz, dt) {
-  if (gameOver || fighter.attackTimer > 0) return false;
+  if (roundOver || fighter.stunTimer > 0) return false;
   const transformSpeed = fighter.transformed ? fighter.profile.transformation.speedBoost : 1;
-  const speed = (fighter.blocking ? 1.7 : 4.2) * transformSpeed;
+  const speedStat = (fighter.profile?.stats?.speed ?? 75) / 75;
+  const recoverySpeed = fighter.attackTimer > 0 ? 0.42 : 1;
+  const speed = (fighter.blocking ? 1.7 : 4.2) * transformSpeed * speedStat * recoverySpeed;
+  const magnitude = Math.hypot(dx, dz);
+  if (magnitude > 1) {
+    dx /= magnitude;
+    dz /= magnitude;
+  }
   fighter.root.position.x += dx * speed * dt;
   fighter.root.position.z += dz * speed * dt;
   fighter.root.position.x = THREE.MathUtils.clamp(fighter.root.position.x, -7.2, 7.2);
@@ -677,8 +830,21 @@ function moveFighter(fighter, dx, dz, dt) {
   return moving;
 }
 
+function resolveFighterCollision() {
+  const minDistance = 0.72 * ((p1.profile?.model?.width ?? 1) + (p2.profile?.model?.width ?? 1)) / 2;
+  const separated = separateFighters(
+    { x: p1.root.position.x, z: p1.root.position.z },
+    { x: p2.root.position.x, z: p2.root.position.z },
+    minDistance,
+  );
+  p1.root.position.x = THREE.MathUtils.clamp(separated.first.x, -7.2, 7.2);
+  p1.root.position.z = THREE.MathUtils.clamp(separated.first.z, -3.2, 3.2);
+  p2.root.position.x = THREE.MathUtils.clamp(separated.second.x, -7.2, 7.2);
+  p2.root.position.z = THREE.MathUtils.clamp(separated.second.z, -3.2, 3.2);
+}
+
 function updateJump(fighter, dt) {
-  if (fighter.jumpQueued && fighter.jumpTimer <= 0 && !gameOver) {
+  if (fighter.jumpQueued && fighter.jumpTimer <= 0 && !roundOver) {
     fighter.jumpTimer = fighter.jumpDuration;
     fighter.jumpQueued = false;
     fighter.meter = Math.min(100, fighter.meter + 1);
@@ -700,6 +866,63 @@ function setFacing() {
   p2.root.rotation.y = p2.facing;
 }
 
+function updateCpu(dt) {
+  const tuning = getCpuDifficulty(cpuDifficulty);
+  p2.cpuThinkTimer = Math.max(0, p2.cpuThinkTimer - dt);
+  p2.blocking = p2.blockTimer > 0;
+
+  const dx = p1.root.position.x - p2.root.position.x;
+  const dz = p1.root.position.z - p2.root.position.z;
+  const gap = Math.hypot(dx, dz);
+  const profile = p2.profile;
+  const moves = profile?.moves ?? genericMoves;
+  const desiredRange = Math.max(
+    tuning.preferredRange,
+    (profile?.stats?.range ?? 70) > 84 ? moves.special.range * 0.62 : 0,
+  );
+  let moveX = gap > desiredRange + 0.24 ? Math.sign(dx) * 0.82 : 0;
+  if ((profile?.stats?.range ?? 70) > 84 && gap < desiredRange - 0.5) moveX = -Math.sign(dx) * 0.42;
+  const moveZ = Math.abs(dz) > 0.32 ? Math.sign(dz) * 0.48 : 0;
+
+  if (p2.cpuThinkTimer > 0) return { dx: moveX, dz: moveZ };
+  p2.cpuThinkTimer = tuning.thinkInterval;
+
+  const threatened = Boolean(
+    p1.currentAction
+    && !['hit', 'dodge', 'victory'].includes(p1.currentAction.animation)
+    && p1.attackTimer > 0,
+  );
+  const action = chooseCpuAction({
+    difficulty: cpuDifficulty,
+    distance: gap,
+    lightRange: moves.light.range,
+    heavyRange: moves.heavy.range,
+    specialRange: moves.special.range,
+    ultimateRange: moves.ultimate.range,
+    meter: p2.meter,
+    meterCost: moves.ultimate.meterCost ?? 100,
+    specialReady: p2.specialCooldown <= 0,
+    threatened,
+    random: Math.random(),
+  });
+
+  if (action === 'dodge') startDodge(p2, p1, { x: -dx, z: -dz });
+  else if (action === 'block') p2.blockTimer = Math.max(p2.blockTimer, tuning.thinkInterval * 2.2);
+  else if (['light', 'heavy', 'special', 'ultimate'].includes(action)) attack(p2, p1, action);
+
+  if (
+    profile?.transformation
+    && !p2.transformed
+    && p2.transformCooldown <= 0
+    && p2.health <= 70
+    && Math.random() < (cpuDifficulty === 'easy' ? 0.04 : cpuDifficulty === 'expert' ? 0.34 : 0.18)
+  ) {
+    toggleTransformationFor(p2);
+  }
+
+  return { dx: moveX, dz: moveZ };
+}
+
 function readGamepad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const pad = [...pads].find(Boolean);
@@ -716,6 +939,25 @@ function update(dt) {
     fighter.attackCooldown = Math.max(0, fighter.attackCooldown - dt);
     fighter.specialCooldown = Math.max(0, fighter.specialCooldown - dt);
     fighter.hitFlash = Math.max(0, fighter.hitFlash - dt);
+    fighter.evadeTimer = Math.max(0, fighter.evadeTimer - dt);
+    fighter.dodgeCooldown = Math.max(0, fighter.dodgeCooldown - dt);
+    fighter.blockTimer = Math.max(0, fighter.blockTimer - dt);
+    fighter.stunTimer = Math.max(0, fighter.stunTimer - dt);
+    fighter.comboTimer = Math.max(0, fighter.comboTimer - dt);
+    if (fighter.comboTimer <= 0) {
+      fighter.comboCount = 0;
+      fighter.comboDamage = 0;
+    }
+    if (Math.abs(fighter.knockbackVelocity) > 0.03) {
+      fighter.root.position.x = THREE.MathUtils.clamp(
+        fighter.root.position.x + fighter.knockbackVelocity * dt,
+        -7.2,
+        7.2,
+      );
+      fighter.knockbackVelocity *= Math.exp(-7 * dt);
+    } else {
+      fighter.knockbackVelocity = 0;
+    }
     fighter.blocking = false;
     if (fighter.currentAction && fighter.currentAction.animation !== 'victory') {
       fighter.currentAction.timer = Math.max(0, fighter.currentAction.timer - dt);
@@ -736,8 +978,9 @@ function update(dt) {
     }
     updateJump(fighter, dt);
   }
+  updateCombos();
 
-  if (!gameOver) {
+  if (!roundOver) {
     let p1dx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
     let p1dz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
     let p2dx = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
@@ -754,12 +997,20 @@ function update(dt) {
       const jumpPressed = Boolean(pad.buttons[4]?.pressed);
       const ultimatePressed = Boolean(pad.buttons[5]?.pressed);
       const transformPressed = Boolean(pad.buttons[6]?.pressed);
+      const dodgePressed = Boolean(pad.buttons[7]?.pressed);
       if (jumpPressed && !gamepadJumpWasPressed) p1.jumpQueued = true;
       if (ultimatePressed && !gamepadUltimateWasPressed) attack(p1, p2, 'ultimate');
       if (transformPressed && !gamepadTransformWasPressed) toggleTransformationFor(p1);
+      if (dodgePressed && !gamepadDodgeWasPressed) startDodge(p1, p2, { x: pad.x, z: pad.z });
       gamepadJumpWasPressed = jumpPressed;
       gamepadUltimateWasPressed = ultimatePressed;
       gamepadTransformWasPressed = transformPressed;
+      gamepadDodgeWasPressed = dodgePressed;
+    } else {
+      gamepadJumpWasPressed = false;
+      gamepadUltimateWasPressed = false;
+      gamepadTransformWasPressed = false;
+      gamepadDodgeWasPressed = false;
     }
 
     p1.blocking = p1.blocking || keys.has('l');
@@ -768,18 +1019,11 @@ function update(dt) {
     if (keys.has('u')) attack(p1, p2, 'special');
 
     if (cpuMode) {
-      const dx = p1.root.position.x - p2.root.position.x;
-      const dz = p1.root.position.z - p2.root.position.z;
-      const gap = Math.hypot(dx, dz);
-      if (Math.abs(dx) > 1.7) p2dx = Math.sign(dx) * 0.7;
-      if (Math.abs(dz) > 0.5) p2dz = Math.sign(dz) * 0.5;
-      if (gap < 5.4 && p2.specialCooldown <= 0 && Math.random() < 0.006) attack(p2, p1, 'special');
-      else if (gap < 2.5 && Math.random() < 0.024) attack(p2, p1, Math.random() < 0.22 ? 'heavy' : 'light');
-      if (p2.meter >= 100 && gap < 9.5 && Math.random() < 0.002) attack(p2, p1, 'ultimate');
-      if (p2.profile?.transformation && !p2.transformed && p2.transformCooldown <= 0 && Math.random() < 0.00025) toggleTransformationFor(p2);
-      if (gap < 2 && Math.random() < 0.012) p2.blocking = true;
+      const cpuMovement = updateCpu(dt);
+      p2dx = cpuMovement.dx;
+      p2dz = cpuMovement.dz;
     } else {
-      p2.blocking = keys.has('3');
+      p2.blocking = keys.has('3') || p2.blockTimer > 0;
       if (keys.has('1')) attack(p2, p1, 'light');
       if (keys.has('2')) attack(p2, p1, 'heavy');
       if (keys.has('4')) attack(p2, p1, 'special');
@@ -787,6 +1031,7 @@ function update(dt) {
 
     const moving1 = moveFighter(p1, p1dx, p1dz, dt);
     const moving2 = moveFighter(p2, p2dx, p2dz, dt);
+    resolveFighterCollision();
     setFacing();
     for (const [fighter, moving] of [[p1, moving1], [p2, moving2]]) {
       const action = fighter.currentAction;
@@ -813,6 +1058,14 @@ function update(dt) {
         hit: fighter.hitFlash > 0,
         transformed: fighter.transformed,
       });
+    }
+  }
+
+  if (roundOver && !gameOver) {
+    roundTransitionTimer = Math.max(0, roundTransitionTimer - dt);
+    if (roundTransitionTimer <= 0) {
+      round += 1;
+      resetRound();
     }
   }
 
@@ -860,7 +1113,8 @@ function applySelectedFighter(fighter, pick, nameElement, statusElement, label) 
 function begin() {
   if (!selection.playerOne || !selection.playerTwo) return;
   applySelectedFighter(p1, selection.playerOne, fighterOneNameEl, document.querySelector('#status1'), 'PLAYER 1');
-  applySelectedFighter(p2, selection.playerTwo, fighterTwoNameEl, document.querySelector('#status2'), cpuMode ? 'PLAYER 2 / CPU' : 'PLAYER 2');
+  const playerTwoLabel = cpuMode ? `PLAYER 2 / CPU · ${getCpuDifficulty(cpuDifficulty).label}` : 'PLAYER 2';
+  applySelectedFighter(p2, selection.playerTwo, fighterTwoNameEl, document.querySelector('#status2'), playerTwoLabel);
   running = true;
   paused = false;
   startScreen.classList.add('hidden');
@@ -870,7 +1124,7 @@ function begin() {
   hud.classList.remove('hidden');
   controls.classList.remove('hidden');
   resetFight();
-  showToast(cpuMode ? 'PLAYER 2 IS CPU · PRESS V FOR LOCAL KEYBOARD VERSUS' : 'LOCAL KEYBOARD VERSUS');
+  showToast(cpuMode ? `CPU · ${getCpuDifficulty(cpuDifficulty).label.toUpperCase()} · PRESS V FOR LOCAL KEYBOARD VERSUS` : 'LOCAL KEYBOARD VERSUS');
 }
 
 document.querySelector('#start-button').addEventListener('click', showUniverseSelection);
@@ -936,6 +1190,13 @@ selectionElements.selectionNext.addEventListener('click', () => {
   renderSelectionScreen();
 });
 selectionElements.launchFight.addEventListener('click', begin);
+cpuDifficultySelect.addEventListener('change', () => {
+  cpuDifficulty = cpuDifficultySelect.value;
+  if (cpuMode && running) {
+    p2.playerLabel = `PLAYER 2 / CPU · ${getCpuDifficulty(cpuDifficulty).label}`;
+    updateFighterStatus(p2, document.querySelector('#status2'));
+  }
+});
 document.querySelector('#resume-button').addEventListener('click', () => {
   paused = false;
   pauseScreen.classList.add('hidden');
@@ -963,6 +1224,14 @@ addEventListener('keydown', (event) => {
   if (running && !paused && !event.repeat) {
     if (key === ' ') p1.jumpQueued = true;
     if (key === '0' && !cpuMode) p2.jumpQueued = true;
+    if (key === 'g') startDodge(p1, p2, {
+      x: (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0),
+      z: (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0),
+    });
+    if (key === '9' && !cpuMode) startDodge(p2, p1, {
+      x: (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0),
+      z: (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0),
+    });
     if (key === 'i') attack(p1, p2, 'ultimate');
     if (key === 't') toggleTransformationFor(p1);
     if (key === '5' && !cpuMode) attack(p2, p1, 'ultimate');
@@ -976,7 +1245,7 @@ addEventListener('keydown', (event) => {
   if (key === 'v' && running) {
     cpuMode = !cpuMode;
     if (selection.playerTwo) {
-      p2.playerLabel = cpuMode ? 'PLAYER 2 / CPU' : 'PLAYER 2';
+      p2.playerLabel = cpuMode ? `PLAYER 2 / CPU · ${getCpuDifficulty(cpuDifficulty).label}` : 'PLAYER 2';
       updateFighterStatus(p2, document.querySelector('#status2'));
     }
     showToast(cpuMode ? 'CPU OPPONENT' : 'LOCAL PLAYER 2');

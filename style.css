@@ -36,7 +36,9 @@ button { cursor: pointer; font: 700 14px 'Orbitron', sans-serif; letter-spacing:
 .ki-label { margin-top: 3px; color: #b4d7ff; font: 700 8px/1 "Orbitron", sans-serif; letter-spacing: .12em; }
 .fighter-hud.right .ki-label { color: #efd0ff; }
 .status { font-size: 11px; color: #b7accd; margin-top: 4px; letter-spacing: .12em; }
-.round-label { padding: 4px 12px; background: #100d1d99; border: 1px solid #8e75c566; }
+.round-label { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: #100d1d99; border: 1px solid #8e75c566; }
+.match-score { color: #d6c3ff; font-size: .85em; letter-spacing: .18em; }
+.combo-readout { margin-top: 5px; color: #f5d77a; font: 800 10px/1.2 'Orbitron', sans-serif; letter-spacing: .12em; text-shadow: 0 0 12px #f5d77a88; }
 #fight-message { position: absolute; top: 23vh; left: 0; right: 0; text-align: center; font: 900 clamp(30px, 6vw, 68px) 'Orbitron', sans-serif; color: #fff; text-shadow: 0 0 22px #9b68ff; opacity: 0; transition: opacity .2s; }
 #fight-message.show { opacity: 1; }
 .controls { position: absolute; z-index: 3; bottom: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 96%; text-align: center; color: #d3cce5; background: #090813dd; border: 1px solid #8b77bd55; border-radius: 5px; padding: 9px 14px; font-size: 11px; line-height: 1.7; }

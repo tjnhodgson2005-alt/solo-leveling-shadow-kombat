@@ -1,6 +1,7 @@
 import { animeUniversesOne } from './animeUniversesOne.js';
 import { animeUniversesTwo } from './animeUniversesTwo.js';
 import { dragonBallFighters } from './dragonBallFighters.js';
+import { createPlaceholderCombatProfile } from './combatProfiles.js';
 
 const hueOffsets = [0, 14, -14, 27, -27];
 const wordsIn = (value) => value.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -57,6 +58,29 @@ function makeMark(name) {
 }
 
 function normalizeUniverse(seed, order) {
+  const characters = seed.characters.map(([name, style, description, signatureAbility], slot) => {
+    const id = `${seed.id}-${slug(name)}`;
+    const character = {
+      id,
+      slot: slot + 1,
+      name,
+      style,
+      description,
+      signatureAbility,
+      color: shiftHue(seed.accent, hueOffsets[slot]),
+      accentColor: shiftHue(seed.accent, hueOffsets[slot] + 28),
+    };
+    const combatProfile = dragonBallFighters[id] ?? createPlaceholderCombatProfile(seed, character);
+    return {
+      ...character,
+      style: combatProfile.displayStyle ?? combatProfile.archetype ?? style,
+      description: combatProfile.description ?? description,
+      color: combatProfile.palette?.outfit ?? character.color,
+      accentColor: combatProfile.palette?.aura ?? character.accentColor,
+      combatProfile,
+    };
+  });
+
   return {
     id: seed.id,
     order,
@@ -65,21 +89,7 @@ function normalizeUniverse(seed, order) {
     description: seed.blurb,
     accentColor: seed.accent,
     mark: makeMark(seed.name),
-    characters: seed.characters.map(([name, style, description, signatureAbility], slot) => {
-      const id = `${seed.id}-${slug(name)}`;
-      const combatProfile = dragonBallFighters[id] ?? null;
-      return {
-        id,
-        slot: slot + 1,
-        name,
-        style: combatProfile?.archetype ?? style,
-        description: combatProfile?.description ?? description,
-        signatureAbility: combatProfile?.moves.special.name ?? signatureAbility,
-        color: combatProfile?.palette.outfit ?? shiftHue(seed.accent, hueOffsets[slot]),
-        accentColor: combatProfile?.palette.aura ?? shiftHue(seed.accent, hueOffsets[slot] + 28),
-        combatProfile,
-      };
-    }),
+    characters,
   };
 }
 
@@ -92,6 +102,17 @@ if (animeUniverses.length !== 56 || animeUniverses.some((universe) => universe.c
 }
 if (new Set(characterIds).size !== characterIds.length) {
   throw new Error('The anime roster contains duplicate character IDs.');
+}
+if (animeUniverses.some((universe) => universe.characters.some((character) => (
+  !character.id.startsWith(`${universe.id}-`)
+  || !character.combatProfile
+  || character.combatProfile.id !== character.id
+  || !character.combatProfile.moves?.light
+  || !character.combatProfile.moves?.heavy
+  || !character.combatProfile.moves?.special
+  || !character.combatProfile.moves?.ultimate
+)))) {
+  throw new Error('Every fighter must have a unique universe association and a complete local combat profile.');
 }
 
 export function getAnimeUniverse(id) {

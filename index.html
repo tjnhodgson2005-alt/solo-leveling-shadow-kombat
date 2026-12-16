@@ -16,14 +16,16 @@
           <div class="ki-track" aria-label="Player one ultimate meter"><div id="meter1" class="ki-fill"></div></div>
           <div id="meter-label1" class="ki-label">KI 25%</div>
           <div id="status1" class="status">PLAYER 1</div>
+          <div id="combo1" class="combo-readout hidden" aria-live="polite"></div>
         </div>
-        <div class="round-label">ROUND <span id="round">1</span></div>
+        <div class="round-label">ROUND <span id="round">1</span><span class="match-score"><span id="score1">0</span>—<span id="score2">0</span></span></div>
         <div class="fighter-hud right">
           <div id="fighter-two-name" class="fighter-name">PLAYER TWO</div>
           <div class="health-track"><div id="health2" class="health-fill"></div></div>
           <div class="ki-track" aria-label="Player two ultimate meter"><div id="meter2" class="ki-fill"></div></div>
           <div id="meter-label2" class="ki-label">KI 25%</div>
           <div id="status2" class="status">PLAYER 2 / CPU</div>
+          <div id="combo2" class="combo-readout hidden" aria-live="polite"></div>
         </div>
         <div id="fight-message" aria-live="polite">FIGHT!</div>
       </div>
@@ -96,6 +98,15 @@
               <button class="mode-option" type="button" data-opponent-mode="same" aria-pressed="true">Same universe</button>
               <button class="mode-option" type="button" data-opponent-mode="crossover" aria-pressed="false">Crossover</button>
             </div>
+            <label class="cpu-difficulty-control" for="cpu-difficulty">
+              <span>CPU DIFFICULTY</span>
+              <select id="cpu-difficulty">
+                <option value="easy">Easy</option>
+                <option value="normal" selected>Normal</option>
+                <option value="hard">Hard</option>
+                <option value="expert">Expert</option>
+              </select>
+            </label>
           </div>
 
           <section id="opponent-universe-panel" class="opponent-universe-panel hidden" aria-label="Choose a crossover universe">
@@ -139,9 +150,9 @@
       </section>
 
       <div id="controls" class="controls hidden">
-        <strong>PLAYER 1</strong> WASD move · Space jump · J light · K heavy · L block · U special · I ultimate · T transform
+        <strong>PLAYER 1</strong> WASD move · Space jump · G dodge · J light · K heavy · L block · U special · I ultimate · T transform
         <span class="control-divider">|</span>
-        <strong>PLAYER 2</strong> Arrows move · 0 jump · 1 light · 2 heavy · 3 block · 4 special · 5 ultimate · 6 transform
+        <strong>PLAYER 2</strong> Arrows move · 0 jump · 9 dodge · 1 light · 2 heavy · 3 block · 4 special · 5 ultimate · 6 transform
         <span class="control-divider">|</span>
         <strong>ESC</strong> pause
       </div>

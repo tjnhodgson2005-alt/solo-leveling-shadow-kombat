@@ -14,7 +14,25 @@ test('the complete 56-universe roster stays intact', () => {
   assert.equal(totalCharacterSlots, 280);
   assert.ok(animeUniverses.every((universe) => universe.characters.length === 5));
   const characterIds = animeUniverses.flatMap((universe) => universe.characters.map((character) => character.id));
+  const characters = animeUniverses.flatMap((universe) => universe.characters);
   assert.equal(new Set(characterIds).size, 280);
+  assert.ok(animeUniverses.every((universe) => (
+    new Set(universe.characters.map((character) => character.name)).size === 5
+    && universe.characters.every((character) => character.id.startsWith(`${universe.id}-`))
+  )));
+  assert.ok(characters.every((character) => character.combatProfile?.id === character.id));
+  assert.ok(characters.every((character) => character.combatProfile?.referenceStatus));
+  assert.ok(characters.every((character) => (
+    character.combatProfile.stats.power > 0
+    && character.combatProfile.stats.speed > 0
+    && character.combatProfile.stats.defense > 0
+    && character.combatProfile.stats.range > 0
+  )));
+  for (const type of ['light', 'heavy', 'special', 'ultimate']) {
+    assert.ok(characters.every((character) => character.combatProfile.moves[type]?.name));
+    assert.equal(new Set(characters.map((character) => character.combatProfile.moves[type].name)).size, 280);
+  }
+  assert.ok(characters.every((character) => createCharacterPortrait(character)?.startsWith('data:image/svg+xml,')));
 });
 
 test('Dragon Ball contains five distinct, correctly linked fighter profiles', () => {
@@ -33,6 +51,7 @@ test('Dragon Ball contains five distinct, correctly linked fighter profiles', ()
     assert.deepEqual(Object.keys(profile.moves).sort(), ['heavy', 'light', 'special', 'ultimate']);
     assert.ok(profile.transformation.name);
     assert.ok(profile.model.silhouette);
+    assert.equal(profile.model.placeholder, true);
     silhouettes.add(profile.model.silhouette);
     outfitColors.add(profile.palette.outfit);
     for (const move of Object.values(profile.moves)) {
