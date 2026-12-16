@@ -18,7 +18,7 @@
           <div id="status1" class="status">PLAYER 1</div>
           <div id="combo1" class="combo-readout hidden" aria-live="polite"></div>
         </div>
-        <div class="round-label">ROUND <span id="round">1</span><span class="match-score"><span id="score1">0</span>—<span id="score2">0</span></span></div>
+        <div class="round-label"><span id="active-mode-label" class="mode-chip">VERSUS</span>ROUND <span id="round">1</span><span class="match-score"><span id="score1">0</span>—<span id="score2">0</span></span></div>
         <div class="fighter-hud right">
           <div id="fighter-two-name" class="fighter-name">PLAYER TWO</div>
           <div class="health-track"><div id="health2" class="health-fill"></div></div>
@@ -35,8 +35,17 @@
         <h1>ANIME UNIVERSE</h1>
         <h2><span>KOMBAT</span></h2>
         <p class="tagline">CHOOSE YOUR REALM. CHALLENGE THE MULTIVERSE.</p>
-        <button id="start-button" class="primary-button">SELECT YOUR UNIVERSE</button>
+        <div id="mode-menu" class="mode-menu" role="group" aria-label="Choose a game mode">
+          <button class="mode-button" type="button" data-game-mode="versus"><strong>VERSUS</strong><span>Choose both fighters</span></button>
+          <button class="mode-button" type="button" data-game-mode="arcade"><strong>ARCADE</strong><span id="arcade-mode-summary">Five escalating fights</span></button>
+          <button class="mode-button" type="button" data-game-mode="story"><strong>STORY</strong><span id="story-mode-summary">Four original chapters</span></button>
+          <button class="mode-button" type="button" data-game-mode="training"><strong>TRAINING</strong><span>Practice against a still target</span></button>
+          <button class="mode-button" type="button" data-game-mode="tournament"><strong>TOURNAMENT</strong><span id="tournament-mode-summary">Eight-fighter local bracket</span></button>
+        </div>
         <p class="small-note">56 universes · 280 fighter slots · local arena combat</p>
+        <p id="progress-summary" class="progress-summary" aria-live="polite"></p>
+        <p id="save-notice" class="save-notice hidden" role="status" aria-live="polite"></p>
+        <button id="reset-progress-button" class="reset-progress-button" type="button">RESET LOCAL PROGRESS</button>
       </section>
 
       <section id="universe-screen" class="selection-screen hidden" aria-labelledby="universe-heading">
@@ -147,6 +156,37 @@
         <button id="resume-button" class="primary-button">RESUME</button>
         <button id="restart-button" class="secondary-button">RESTART FIGHT</button>
         <button id="change-fighters-button" class="secondary-button">CHANGE FIGHTERS</button>
+        <button id="mode-menu-button" class="secondary-button">RETURN TO MODES</button>
+      </section>
+
+      <section id="mode-dialogue" class="mode-dialogue hidden" role="dialog" aria-modal="true" aria-labelledby="mode-dialogue-title">
+        <div class="mode-dialogue-card">
+          <p id="mode-dialogue-eyebrow" class="eyebrow">LOCAL MODE</p>
+          <h2 id="mode-dialogue-title"></h2>
+          <p id="mode-dialogue-body"></p>
+          <pre id="mode-dialogue-details" class="mode-dialogue-details"></pre>
+          <div class="mode-dialogue-actions">
+            <button id="mode-dialogue-continue" class="primary-button" type="button">CONTINUE</button>
+            <button id="mode-dialogue-menu" class="secondary-button" type="button">MODE MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="training-panel" class="training-panel hidden" aria-label="Training controls">
+        <div class="training-panel-heading"><span>TRAINING</span><button id="training-exit" type="button">EXIT</button></div>
+        <p id="training-move-name" class="training-move-name">Choose a move to demonstrate</p>
+        <p id="training-move-description" class="training-move-description">The opponent stays still. Attacks and damage work normally.</p>
+        <p id="training-damage" class="training-damage">LAST HIT 0 · TOTAL 0</p>
+        <div class="training-move-buttons" role="group" aria-label="Demonstrate a fighter move">
+          <button type="button" data-training-move="light">LIGHT</button>
+          <button type="button" data-training-move="heavy">HEAVY</button>
+          <button type="button" data-training-move="special">SPECIAL</button>
+          <button type="button" data-training-move="ultimate">ULTIMATE</button>
+        </div>
+        <div class="training-reset-buttons">
+          <button id="training-reset-dummy" type="button">RESET DUMMY</button>
+          <button id="training-reset-session" type="button">RESET SESSION</button>
+        </div>
       </section>
 
       <div id="controls" class="controls hidden">

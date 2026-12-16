@@ -5,12 +5,61 @@ import { animeUniverses, getAnimeUniverse, totalCharacterSlots } from './src/dat
 import { createFighterVisual } from './src/game/proceduralFighter.js';
 import { createCharacterPortrait } from './src/game/characterPortraits.js';
 import { calculateDamage, chooseCpuAction, getCpuDifficulty, separateFighters } from './src/game/combatRules.js';
+import { storyChapters } from './src/data/storyChapters.js';
+import {
+  createDefaultProgress,
+  loadProgress,
+  resetProgress,
+  saveProgress,
+} from './src/game/progressionSave.js';
+import {
+  recordArcadeRunLoss,
+  recordArcadeWaveWin,
+  recordStoryChapterWin,
+  recordTournamentWin,
+  recordVersusMatchWin,
+} from './src/game/progressionRules.js';
+import { completeTournamentMatch, createTournament, getCurrentTournamentMatch } from './src/game/tournament.js';
+
+function getBrowserStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const browserStorage = getBrowserStorage();
+const loadedProgress = loadProgress(browserStorage);
+let progress = loadedProgress.progress;
+let progressWarning = loadedProgress.warning;
+let progressReadOnly = loadedProgress.readOnly;
 
 const game = document.querySelector('#game');
 const startScreen = document.querySelector('#start-screen');
+const modeButtons = [...document.querySelectorAll('[data-game-mode]')];
+const progressSummaryElement = document.querySelector('#progress-summary');
+const saveNoticeElement = document.querySelector('#save-notice');
+const arcadeModeSummaryElement = document.querySelector('#arcade-mode-summary');
+const storyModeSummaryElement = document.querySelector('#story-mode-summary');
+const tournamentModeSummaryElement = document.querySelector('#tournament-mode-summary');
+const resetProgressButton = document.querySelector('#reset-progress-button');
 const universeScreen = document.querySelector('#universe-screen');
 const characterScreen = document.querySelector('#character-screen');
 const pauseScreen = document.querySelector('#pause-screen');
+const modeDialogue = {
+  root: document.querySelector('#mode-dialogue'),
+  eyebrow: document.querySelector('#mode-dialogue-eyebrow'),
+  title: document.querySelector('#mode-dialogue-title'),
+  body: document.querySelector('#mode-dialogue-body'),
+  details: document.querySelector('#mode-dialogue-details'),
+  continue: document.querySelector('#mode-dialogue-continue'),
+  menu: document.querySelector('#mode-dialogue-menu'),
+};
+const trainingPanel = document.querySelector('#training-panel');
+const trainingMoveNameElement = document.querySelector('#training-move-name');
+const trainingMoveDescriptionElement = document.querySelector('#training-move-description');
+const trainingDamageElement = document.querySelector('#training-damage');
 const hud = document.querySelector('#hud');
 const controls = document.querySelector('#controls');
 const toast = document.querySelector('#toast');
@@ -24,6 +73,7 @@ const meterLabel2El = document.querySelector('#meter-label2');
 const combo1El = document.querySelector('#combo1');
 const combo2El = document.querySelector('#combo2');
 const roundElement = document.querySelector('#round');
+const activeModeLabelElement = document.querySelector('#active-mode-label');
 const score1Element = document.querySelector('#score1');
 const score2Element = document.querySelector('#score2');
 const cpuDifficultySelect = document.querySelector('#cpu-difficulty');
@@ -139,6 +189,12 @@ const keys = new Set();
 let running = false;
 let paused = false;
 let gameOver = false;
+let gameMode = 'versus';
+let modeSession = null;
+let modeContinueAction = null;
+let trainingLastDamage = 0;
+let trainingTotalDamage = 0;
+let trainingLastMove = '';
 let lastTime = 0;
 let round = 1;
 const roundWins = [0, 0];
@@ -155,7 +211,7 @@ let gamepadUltimateWasPressed = false;
 let gamepadTransformWasPressed = false;
 let gamepadDodgeWasPressed = false;
 let cpuMode = true;
-let cpuDifficulty = 'normal';
+let cpuDifficulty = progress.settings.cpuDifficulty;
 const selection = {
   primaryUniverseId: null,
   crossoverUniverseId: null,
@@ -185,12 +241,114 @@ const selectionElements = {
   changeOpponentUniverse: document.querySelector('#change-opponent-universe'),
   playerOneChoice: document.querySelector('#player-one-choice'),
   playerTwoChoice: document.querySelector('#player-two-choice'),
+  playerTwoSlot: document.querySelector('#player-two-slot'),
+  fighterSlots: document.querySelector('.fighter-slots'),
   selectionStep: document.querySelector('#selection-step'),
   selectionFeedback: document.querySelector('#selection-feedback'),
   selectionBack: document.querySelector('#selection-back'),
   selectionNext: document.querySelector('#selection-next'),
   launchFight: document.querySelector('#launch-fight'),
 };
+
+function describeProgressWarning(warning) {
+  if (warning === 'corrupt' || warning === 'invalid' || warning === 'unsupported-version') {
+    return loadedProgress.backupSaved
+      ? 'The local save could not be read. A fresh profile loaded; a recovery copy was kept in this browser.'
+      : 'The local save could not be read. A fresh profile loaded, but a recovery copy could not be written.';
+  }
+  if (warning === 'newer-version') return 'This save belongs to a newer game version. It is read-only until you reset local progress.';
+  if (warning === 'unavailable') return 'Browser storage is unavailable. The game still works, but progress will not survive a reload.';
+  if (warning === 'repaired') return 'Some invalid save fields were repaired. Review your local progress before resetting it.';
+  if (warning === 'write-failed') return 'The browser could not save progress. Check available local storage and try again.';
+  if (warning === 'reset-failed') return 'The browser could not reset local progress. Try again after confirming the action.';
+  return '';
+}
+
+function refreshModeMenu() {
+  progressSummaryElement.textContent = `ARCADE BEST ${progress.arcade.bestWave}/5 · STORY ${progress.story.completed ? 'COMPLETE' : `CHAPTER ${Math.min(progress.story.chapter + 1, storyChapters.length)}/${storyChapters.length}`} · VERSUS ${progress.records.versusWins} · RIFT TOKENS ${progress.arcade.tokens} · UNLOCKS ${progress.unlocks.length}`;
+  arcadeModeSummaryElement.textContent = progress.arcade.currentWave > 1
+    ? `Continue at wave ${progress.arcade.currentWave}`
+    : `Five escalating fights · best ${progress.arcade.bestWave}/5`;
+  storyModeSummaryElement.textContent = progress.story.completed
+    ? 'Replay the original four-chapter story'
+    : progress.story.chapter > 0
+      ? `Continue at chapter ${progress.story.chapter + 1}`
+      : `${storyChapters.length} original chapters`;
+  tournamentModeSummaryElement.textContent = progress.tournament.active
+    ? `Resume round ${progress.tournament.active.currentRound + 1} of 3`
+    : 'Eight-fighter local bracket';
+  saveNoticeElement.textContent = describeProgressWarning(progressWarning);
+  saveNoticeElement.classList.toggle('hidden', !progressWarning);
+}
+
+function persistProgress() {
+  if (progressReadOnly) {
+    if (progressWarning !== 'unavailable') progressWarning = 'newer-version';
+    refreshModeMenu();
+    return false;
+  }
+  const result = saveProgress(browserStorage, progress);
+  if (!result.ok) {
+    progressWarning = result.error === 'unavailable' ? 'unavailable' : 'write-failed';
+    refreshModeMenu();
+    return false;
+  }
+  progress = result.progress;
+  progressWarning = null;
+  refreshModeMenu();
+  return true;
+}
+
+function unlockReward(reward) {
+  if (!reward || progress.unlocks.includes(reward)) return false;
+  progress.unlocks.push(reward);
+  return true;
+}
+
+function findCharacterPick(characterId) {
+  for (const universe of animeUniverses) {
+    const character = universe.characters.find((entry) => entry.id === characterId);
+    if (character) return { universe, character };
+  }
+  return null;
+}
+
+function showModeDialogue({ eyebrow, title, body, details = '', continueLabel = 'CONTINUE', onContinue = null, showMenu = true }) {
+  modeDialogue.eyebrow.textContent = eyebrow;
+  modeDialogue.title.textContent = title;
+  modeDialogue.body.textContent = body;
+  modeDialogue.details.textContent = details;
+  modeDialogue.details.classList.toggle('hidden', !details);
+  modeDialogue.continue.textContent = continueLabel;
+  modeDialogue.menu.classList.toggle('hidden', !showMenu);
+  modeContinueAction = onContinue;
+  modeDialogue.root.classList.remove('hidden');
+  paused = true;
+  modeDialogue.continue.focus();
+}
+
+function hideModeDialogue() {
+  modeDialogue.root.classList.add('hidden');
+  modeContinueAction = null;
+  paused = false;
+}
+
+function returnToModeMenu() {
+  running = false;
+  paused = false;
+  keys.clear();
+  modeSession = null;
+  modeContinueAction = null;
+  modeDialogue.root.classList.add('hidden');
+  trainingPanel.classList.add('hidden');
+  universeScreen.classList.add('hidden');
+  characterScreen.classList.add('hidden');
+  pauseScreen.classList.add('hidden');
+  hud.classList.add('hidden');
+  controls.classList.add('hidden');
+  startScreen.classList.remove('hidden');
+  refreshModeMenu();
+}
 
 function makeUniverseCard(universe, { selectedId = null, crossover = false } = {}) {
   const card = document.createElement('button');
@@ -335,7 +493,8 @@ function getOpponentUniverse() {
 
 function renderSelectionScreen() {
   const primaryUniverse = getAnimeUniverse(selection.primaryUniverseId);
-  const isOpponentStep = selection.step === 2;
+  const isVersusMode = gameMode === 'versus';
+  const isOpponentStep = isVersusMode && selection.step === 2;
   const opponentUniverse = isOpponentStep ? getOpponentUniverse() : null;
   const activeUniverse = isOpponentStep ? opponentUniverse : primaryUniverse;
   const selectedCharacter = isOpponentStep ? selection.playerTwo?.character : selection.playerOne?.character;
@@ -343,6 +502,8 @@ function renderSelectionScreen() {
 
   selectionElements.opponentModeControls.classList.toggle('hidden', !isOpponentStep);
   selectionElements.opponentUniversePanel.classList.toggle('hidden', !(isOpponentStep && selection.opponentMode === 'crossover'));
+  selectionElements.playerTwoSlot.classList.toggle('hidden', !isVersusMode);
+  selectionElements.fighterSlots.classList.toggle('single-player', !isVersusMode);
   document.querySelectorAll('[data-opponent-mode]').forEach((button) => {
     const selected = button.dataset.opponentMode === selection.opponentMode;
     button.setAttribute('aria-pressed', String(selected));
@@ -402,6 +563,7 @@ function renderSelectionScreen() {
   selectionElements.selectionBack.textContent = isOpponentStep ? 'Back to player one' : 'Back to universes';
   selectionElements.selectionNext.classList.toggle('hidden', isOpponentStep);
   selectionElements.selectionNext.disabled = !selection.playerOne;
+  selectionElements.selectionNext.textContent = isVersusMode ? 'Choose opponent' : `Start ${gameMode}`;
   selectionElements.launchFight.classList.toggle('hidden', !isOpponentStep || !selection.playerTwo);
   selectionElements.selectionFeedback.textContent = isOpponentStep
     ? selection.playerTwo
@@ -410,7 +572,9 @@ function renderSelectionScreen() {
         ? 'Choose a different universe, then select your opponent.'
         : 'Select one of the five fighters.'
     : selection.playerOne
-      ? 'Fighter selected. Continue to choose an opponent.'
+      ? isVersusMode
+        ? 'Fighter selected. Continue to choose an opponent.'
+        : `Fighter selected. Continue to start ${gameMode}.`
       : 'Choose one of the five fighters.';
 }
 
@@ -688,8 +852,179 @@ function updateAttackEffects(dt) {
   }
 }
 
+function finishArcadeMatch(attacker) {
+  const wave = modeSession?.wave ?? 1;
+  const playerWon = attacker === p1;
+  if (playerWon) {
+    const result = recordArcadeWaveWin(progress, wave, ARCADE_WAVE_COUNT);
+    progress = result.progress;
+    if (result.completed) {
+      persistProgress();
+      showModeDialogue({
+        eyebrow: 'ARCADE RUN COMPLETE',
+        title: 'The Rift Circuit is cleared',
+        body: `You defeated five opponents and earned four local Rift Tokens for the final wave.`,
+        details: `BEST WAVE ${progress.arcade.bestWave}/5 · TOTAL TOKENS ${progress.arcade.tokens} · UNLOCKED: ARCADE CHAMPION`,
+        continueLabel: 'RETURN TO MODES',
+        onContinue: returnToModeMenu,
+        showMenu: false,
+      });
+    } else {
+      const nextWave = result.nextWave;
+      progress.arcade.playerCharacterId = modeSession.playerPick.character.id;
+      persistProgress();
+      showModeDialogue({
+        eyebrow: `ARCADE WAVE ${wave} CLEARED`,
+        title: 'Next opponent ready',
+        body: `You earned one Rift Token. The next opponent is stronger; CPU difficulty will rise for wave ${nextWave}.`,
+        details: `BEST WAVE ${progress.arcade.bestWave}/5 · TOKENS ${progress.arcade.tokens}`,
+        continueLabel: `FIGHT WAVE ${nextWave}`,
+        onContinue: () => startArcadeWave(nextWave),
+      });
+    }
+  } else {
+    progress = recordArcadeRunLoss(progress);
+    persistProgress();
+    showModeDialogue({
+      eyebrow: 'ARCADE RUN ENDED',
+      title: `${p1.name} was stopped at wave ${wave}`,
+      body: `The ladder is local and ready for another attempt. Your best wave remains saved.`,
+      details: `BEST WAVE ${progress.arcade.bestWave}/5 · TOKENS ${progress.arcade.tokens}`,
+      continueLabel: 'RUN AGAIN',
+      onContinue: () => startArcadeRun(modeSession.playerPick),
+    });
+  }
+}
+
+function finishStoryMatch(attacker) {
+  const { chapterIndex, playerPick } = modeSession;
+  const chapter = storyChapters[chapterIndex];
+  const playerWon = attacker === p1;
+  if (playerWon) {
+    const result = recordStoryChapterWin(progress, chapterIndex, storyChapters.length, chapter.id);
+    progress = result.progress;
+    const complete = result.completed;
+    if (!complete) progress.story.playerCharacterId = playerPick.character.id;
+    persistProgress();
+    showModeDialogue({
+      eyebrow: complete ? 'STORY COMPLETE' : `CHAPTER ${chapterIndex + 1} COMPLETE`,
+      title: complete ? 'The rifts grow quiet' : 'A new crossing opens',
+      body: chapter.victory,
+      details: `UNLOCKED: ${chapter.reward}${complete ? ' · RIFT CHAMPION' : ''}`,
+      continueLabel: complete ? 'RETURN TO MODES' : `CONTINUE TO CHAPTER ${chapterIndex + 2}`,
+      onContinue: complete ? returnToModeMenu : () => startStoryChapter(playerPick, chapterIndex + 1),
+      showMenu: !complete,
+    });
+  } else {
+    showModeDialogue({
+      eyebrow: `CHAPTER ${chapterIndex + 1} · TRY AGAIN`,
+      title: 'The rival holds the crossing',
+      body: chapter.defeat,
+      details: 'Story progress stays at this chapter. Your local save is unchanged.',
+      continueLabel: 'RETRY CHAPTER',
+      onContinue: () => startStoryChapter(playerPick, chapterIndex),
+    });
+  }
+}
+
+function finishTournamentMatch(attacker) {
+  const playerWon = attacker === p1;
+  try {
+    const bracket = completeTournamentMatch(
+      modeSession.bracket,
+      playerWon ? modeSession.bracket.playerId : (getCurrentTournamentMatch(modeSession.bracket)?.aId === modeSession.bracket.playerId
+        ? getCurrentTournamentMatch(modeSession.bracket).bId
+        : getCurrentTournamentMatch(modeSession.bracket).aId),
+      arcadeOpponents,
+    );
+    modeSession.bracket = bracket;
+    if (bracket.championId) {
+      progress.tournament.active = null;
+      progress.tournament.lastWinnerId = bracket.championId;
+      const playerIsChampion = bracket.championId === bracket.playerId;
+      if (playerIsChampion) {
+        progress = recordTournamentWin(progress);
+        progress.tournament.active = null;
+        progress.tournament.lastWinnerId = bracket.championId;
+      }
+      persistProgress();
+      const champion = findCharacterPick(bracket.championId)?.character.name ?? 'Unknown fighter';
+      showModeDialogue({
+        eyebrow: 'TOURNAMENT COMPLETE',
+        title: playerIsChampion ? 'You are the champion' : `${champion} wins the bracket`,
+        body: playerIsChampion
+          ? 'You won every played match. The remaining local bracket results are now complete.'
+          : 'Your run is over. The remaining local bracket matches were settled from fighter ratings.',
+        details: `${describeTournamentBracket(bracket)}\n\nTOURNAMENT WINS ${progress.tournament.wins} · TOKENS ${progress.arcade.tokens}`,
+        continueLabel: 'RETURN TO MODES',
+        onContinue: returnToModeMenu,
+        showMenu: false,
+      });
+    } else {
+      progress.tournament.active = bracket;
+      persistProgress();
+      showModeDialogue({
+        eyebrow: playerWon ? 'MATCH WON' : 'ELIMINATED',
+        title: playerWon ? `${bracketRoundName(bracket.currentRound)} cleared` : 'The bracket continues without you',
+        body: playerWon
+          ? 'The next local match is ready. The saved bracket can be resumed from the mode menu.'
+          : 'Your opponent advances. Other bracket matches are resolved locally and the winner will be recorded.',
+        details: describeTournamentBracket(bracket),
+        continueLabel: playerWon ? 'NEXT MATCH' : 'FINISH BRACKET',
+        onContinue: playerWon ? startTournamentMatch : () => finishEliminatedTournament(bracket),
+      });
+    }
+  } catch (error) {
+    progress.tournament.active = null;
+    persistProgress();
+    showModeDialogue({
+      eyebrow: 'TOURNAMENT RESULT',
+      title: 'The bracket could not advance',
+      body: error.message,
+      continueLabel: 'RETURN TO MODES',
+      onContinue: returnToModeMenu,
+      showMenu: false,
+    });
+  }
+}
+
+function finishEliminatedTournament(bracket) {
+  const champion = findCharacterPick(bracket.championId)?.character.name ?? 'Unknown fighter';
+  showModeDialogue({
+    eyebrow: 'TOURNAMENT COMPLETE',
+    title: `${champion} wins the bracket`,
+    body: 'The remaining matches were settled locally from fighter ratings.',
+    details: describeTournamentBracket(bracket),
+    continueLabel: 'RETURN TO MODES',
+    onContinue: returnToModeMenu,
+    showMenu: false,
+  });
+}
+
+function finishModeMatch(attacker) {
+  if (roundOver || gameMode === 'training') return;
+  const winnerIndex = attacker === p1 ? 0 : 1;
+  roundWins[winnerIndex] = 1;
+  roundOver = true;
+  gameOver = true;
+  roundTransitionTimer = 0;
+  winnerFighter = attacker;
+  setAction(attacker, 'victory', 999);
+  updateRoundScore();
+  announce(`${attacker.name} WINS`, 1.7);
+
+  if (gameMode === 'arcade') finishArcadeMatch(attacker);
+  else if (gameMode === 'story') finishStoryMatch(attacker);
+  else if (gameMode === 'tournament') finishTournamentMatch(attacker);
+}
+
 function endRound(attacker) {
   if (roundOver) return;
+  if (gameMode === 'training') return;
+  if (gameMode !== 'versus' && gameMode !== 'training') {
+    finishModeMatch(attacker);
+    return;
+  }
   const winnerIndex = attacker === p1 ? 0 : 1;
   roundWins[winnerIndex] += 1;
   roundOver = true;
@@ -700,6 +1035,10 @@ function endRound(attacker) {
   updateRoundScore();
   announce(gameOver ? `${attacker.name} WINS THE MATCH` : `${attacker.name} TAKES ROUND ${round}`, gameOver ? 3 : 1.8);
   showToast(gameOver ? 'MATCH COMPLETE · PRESS R TO REMATCH' : 'ROUND COMPLETE · NEXT ROUND STARTING');
+  if (gameOver && gameMode === 'versus' && attacker === p1) {
+    progress = recordVersusMatchWin(progress);
+    persistProgress();
+  }
 }
 
 function startDodge(fighter, opponent, direction = { x: 0, z: 0 }) {
@@ -769,6 +1108,11 @@ function attack(attacker, defender, type) {
       blockMultiplier: mitigation,
     });
     defender.health = Math.max(0, defender.health - actualDamage);
+    if (gameMode === 'training' && defender === p2) {
+      trainingLastDamage = actualDamage;
+      trainingTotalDamage += actualDamage;
+      updateTrainingDamage();
+    }
     defender.hitFlash = 0.16;
     if (!blocked) {
       defender.stunTimer = Math.max(defender.stunTimer, 0.22);
@@ -832,6 +1176,19 @@ function moveFighter(fighter, dx, dz, dt) {
 
 function resolveFighterCollision() {
   const minDistance = 0.72 * ((p1.profile?.model?.width ?? 1) + (p2.profile?.model?.width ?? 1)) / 2;
+  if (gameMode === 'training') {
+    const dx = p1.root.position.x - p2.root.position.x;
+    const dz = p1.root.position.z - p2.root.position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < minDistance) {
+      const safeDistance = Math.max(distance, 0.001);
+      const nx = distance < 0.001 ? -1 : dx / safeDistance;
+      const nz = distance < 0.001 ? 0 : dz / safeDistance;
+      p1.root.position.x = THREE.MathUtils.clamp(p2.root.position.x + nx * minDistance, -7.2, 7.2);
+      p1.root.position.z = THREE.MathUtils.clamp(p2.root.position.z + nz * minDistance, -3.2, 3.2);
+    }
+    return;
+  }
   const separated = separateFighters(
     { x: p1.root.position.x, z: p1.root.position.z },
     { x: p2.root.position.x, z: p2.root.position.z },
@@ -948,7 +1305,9 @@ function update(dt) {
       fighter.comboCount = 0;
       fighter.comboDamage = 0;
     }
-    if (Math.abs(fighter.knockbackVelocity) > 0.03) {
+    if (gameMode === 'training' && fighter === p2) {
+      fighter.knockbackVelocity = 0;
+    } else if (Math.abs(fighter.knockbackVelocity) > 0.03) {
       fighter.root.position.x = THREE.MathUtils.clamp(
         fighter.root.position.x + fighter.knockbackVelocity * dt,
         -7.2,
@@ -1018,7 +1377,11 @@ function update(dt) {
     if (keys.has('k')) attack(p1, p2, 'heavy');
     if (keys.has('u')) attack(p1, p2, 'special');
 
-    if (cpuMode) {
+    if (gameMode === 'training') {
+      p2dx = 0;
+      p2dz = 0;
+      p2.blocking = false;
+    } else if (cpuMode) {
       const cpuMovement = updateCpu(dt);
       p2dx = cpuMovement.dx;
       p2dz = cpuMovement.dz;
@@ -1110,27 +1473,320 @@ function applySelectedFighter(fighter, pick, nameElement, statusElement, label) 
   updateFighterStatus(fighter, statusElement);
 }
 
-function begin() {
-  if (!selection.playerOne || !selection.playerTwo) return;
-  applySelectedFighter(p1, selection.playerOne, fighterOneNameEl, document.querySelector('#status1'), 'PLAYER 1');
-  const playerTwoLabel = cpuMode ? `PLAYER 2 / CPU · ${getCpuDifficulty(cpuDifficulty).label}` : 'PLAYER 2';
-  applySelectedFighter(p2, selection.playerTwo, fighterTwoNameEl, document.querySelector('#status2'), playerTwoLabel);
+function launchArena(playerOnePick, playerTwoPick, mode = gameMode) {
+  if (!playerOnePick || !playerTwoPick) return false;
+  gameMode = mode;
+  cpuMode = mode !== 'training';
+  applySelectedFighter(p1, playerOnePick, fighterOneNameEl, document.querySelector('#status1'), 'PLAYER 1');
+  const playerTwoLabel = mode === 'training'
+    ? 'TRAINING DUMMY'
+    : `PLAYER 2 / CPU · ${getCpuDifficulty(cpuDifficulty).label}`;
+  applySelectedFighter(p2, playerTwoPick, fighterTwoNameEl, document.querySelector('#status2'), playerTwoLabel);
+  activeModeLabelElement.textContent = mode === 'arcade'
+    ? `ARCADE · WAVE ${modeSession?.wave ?? progress.arcade.currentWave}/5`
+    : mode === 'story'
+      ? 'STORY'
+      : mode === 'training'
+        ? 'TRAINING'
+        : mode === 'tournament'
+          ? `TOURNAMENT · ${bracketRoundName(modeSession?.bracket?.currentRound ?? 0)}`
+          : 'VERSUS';
   running = true;
   paused = false;
   startScreen.classList.add('hidden');
   universeScreen.classList.add('hidden');
   characterScreen.classList.add('hidden');
   pauseScreen.classList.add('hidden');
+  modeDialogue.root.classList.add('hidden');
   hud.classList.remove('hidden');
   controls.classList.remove('hidden');
+  trainingPanel.classList.toggle('hidden', mode !== 'training');
   resetFight();
-  showToast(cpuMode ? `CPU · ${getCpuDifficulty(cpuDifficulty).label.toUpperCase()} · PRESS V FOR LOCAL KEYBOARD VERSUS` : 'LOCAL KEYBOARD VERSUS');
+  showToast(mode === 'training'
+    ? 'TRAINING DUMMY · MOVE DEMONSTRATIONS READY'
+    : `CPU · ${getCpuDifficulty(cpuDifficulty).label.toUpperCase()} · PRESS V FOR LOCAL KEYBOARD VERSUS`);
+  return true;
 }
 
-document.querySelector('#start-button').addEventListener('click', showUniverseSelection);
+function begin() {
+  if (gameMode !== 'versus' || !selection.playerOne || !selection.playerTwo) return;
+  modeSession = { mode: 'versus' };
+  launchArena(selection.playerOne, selection.playerTwo, 'versus');
+}
+
+const arcadeOpponents = animeUniverses.flatMap((universe) => universe.characters);
+const ARCADE_WAVE_COUNT = 5;
+
+function modeDifficultyForWave(wave) {
+  return ['easy', 'normal', 'hard', 'hard', 'expert'][wave - 1] ?? 'expert';
+}
+
+function getArcadeOpponent(wave, playerCharacterId) {
+  const start = (wave * 37 + 19) % arcadeOpponents.length;
+  for (let offset = 0; offset < arcadeOpponents.length; offset += 1) {
+    const character = arcadeOpponents[(start + offset) % arcadeOpponents.length];
+    if (character.id !== playerCharacterId) return findCharacterPick(character.id);
+  }
+  return null;
+}
+
+function getStoryOpponent(chapter, playerCharacterId) {
+  const preferred = findCharacterPick(chapter.opponentId);
+  if (preferred?.character.id !== playerCharacterId) return preferred;
+  return preferred?.universe.characters
+    .filter((character) => character.id !== playerCharacterId)
+    .map((character) => ({ universe: preferred.universe, character }))[0]
+    ?? arcadeOpponents.map((character) => findCharacterPick(character.id)).find((pick) => pick?.character.id !== playerCharacterId)
+    ?? null;
+}
+
+function bracketRoundName(roundIndex) {
+  return ['QUARTERFINAL', 'SEMIFINAL', 'FINAL'][roundIndex] ?? 'TOURNAMENT';
+}
+
+function describeTournamentBracket(bracket) {
+  const nameFor = (characterId) => findCharacterPick(characterId)?.character.name ?? 'Unknown fighter';
+  return bracket.rounds.map((round, roundIndex) => {
+    const lines = round.map((match, matchIndex) => {
+      const isPlayerMatch = match.aId === bracket.playerId || match.bId === bracket.playerId;
+      const result = match.winnerId ? ` · ${nameFor(match.winnerId)} advances` : isPlayerMatch ? ' · YOUR MATCH' : ' · pending';
+      return `${roundIndex + 1}.${matchIndex + 1}  ${nameFor(match.aId)} vs ${nameFor(match.bId)}${result}`;
+    });
+    return `${bracketRoundName(roundIndex)}\n${lines.join('\n')}`;
+  }).join('\n\n');
+}
+
+function startSelectedMode(mode) {
+  if (!['versus', 'arcade', 'story', 'training', 'tournament'].includes(mode)) return;
+  gameMode = mode;
+  cpuDifficulty = progress.settings.cpuDifficulty;
+  cpuDifficultySelect.value = cpuDifficulty;
+  progress.settings.lastMode = mode;
+  persistProgress();
+  selection.step = 1;
+  selection.primaryUniverseId = null;
+  selection.crossoverUniverseId = null;
+  selection.opponentMode = 'same';
+  selection.showCrossoverGrid = false;
+  selection.playerOne = null;
+  selection.playerTwo = null;
+
+  if (mode === 'arcade' && progress.arcade.currentWave > 1 && progress.arcade.playerCharacterId) {
+    const pick = findCharacterPick(progress.arcade.playerCharacterId);
+    if (pick) {
+      startArcadeRun(pick, { resume: true });
+      return;
+    }
+  }
+  if (mode === 'story' && !progress.story.completed && progress.story.chapter > 0 && progress.story.playerCharacterId) {
+    const pick = findCharacterPick(progress.story.playerCharacterId);
+    if (pick) {
+      startStoryChapter(pick, progress.story.chapter);
+      return;
+    }
+  }
+  if (mode === 'tournament' && progress.tournament.active) {
+    resumeTournament();
+    return;
+  }
+
+  showUniverseSelection();
+}
+
+function beginSinglePlayerMode() {
+  const pick = selection.playerOne;
+  if (!pick || gameMode === 'versus') return;
+  if (gameMode === 'arcade') {
+    startArcadeRun(pick);
+  } else if (gameMode === 'story') {
+    const chapterIndex = progress.story.completed ? 0 : progress.story.chapter;
+    progress.story.chapter = chapterIndex;
+    progress.story.completed = false;
+    progress.story.playerCharacterId = pick.character.id;
+    persistProgress();
+    startStoryChapter(pick, chapterIndex);
+  } else if (gameMode === 'training') {
+    const dummy = pick.universe.characters.find((character) => character.id !== pick.character.id)
+      ?? arcadeOpponents.find((character) => character.id !== pick.character.id);
+    const dummyPick = dummy
+      ? { universe: findCharacterPick(dummy.id).universe, character: dummy }
+      : null;
+    if (!dummyPick) return;
+    modeSession = { mode: 'training', playerPick: pick, dummyPick };
+    trainingLastDamage = 0;
+    trainingTotalDamage = 0;
+    trainingLastMove = '';
+    trainingMoveNameElement.textContent = 'Choose a move to demonstrate';
+    trainingMoveDescriptionElement.textContent = 'The opponent stays still. Attacks and damage work normally.';
+    updateTrainingDamage();
+    launchArena(pick, dummyPick, 'training');
+  } else if (gameMode === 'tournament') {
+    startTournament(pick);
+  }
+}
+
+function startArcadeRun(playerPick, { resume = false } = {}) {
+  if (!playerPick) return;
+  if (!resume) {
+    progress.arcade.runs += 1;
+    progress.arcade.currentWave = 1;
+    progress.arcade.playerCharacterId = playerPick.character.id;
+  }
+  persistProgress();
+  startArcadeWave(resume ? progress.arcade.currentWave : 1, playerPick);
+}
+
+function startArcadeWave(wave, playerPick = modeSession?.playerPick) {
+  if (!playerPick || wave < 1 || wave > ARCADE_WAVE_COUNT) returnToModeMenu();
+  else {
+    cpuDifficulty = modeDifficultyForWave(wave);
+    modeSession = { mode: 'arcade', wave, playerPick };
+    progress.arcade.currentWave = wave;
+    progress.arcade.playerCharacterId = playerPick.character.id;
+    persistProgress();
+    const opponent = getArcadeOpponent(wave, playerPick.character.id);
+    if (!opponent) returnToModeMenu();
+    else {
+      launchArena(playerPick, opponent, 'arcade');
+      announce(`ARCADE WAVE ${wave} OF ${ARCADE_WAVE_COUNT}`, 1.4);
+    }
+  }
+}
+
+function startStoryChapter(playerPick, chapterIndex) {
+  const chapter = storyChapters[chapterIndex];
+  if (!chapter || !playerPick) {
+    returnToModeMenu();
+    return;
+  }
+  const opponent = getStoryOpponent(chapter, playerPick.character.id);
+  if (!opponent) returnToModeMenu();
+  else {
+    cpuDifficulty = chapter.difficulty;
+    modeSession = { mode: 'story', chapterIndex, playerPick };
+    progress.story.playerCharacterId = playerPick.character.id;
+    persistProgress();
+    launchArena(playerPick, opponent, 'story');
+    showModeDialogue({
+      eyebrow: `ORIGINAL STORY · CHAPTER ${chapterIndex + 1} · ${chapter.role.toUpperCase()}`,
+      title: chapter.title,
+      body: chapter.intro,
+      details: `RIVAL: ${opponent.character.name} · REWARD: ${chapter.reward}`,
+      continueLabel: 'BEGIN CHAPTER',
+      onContinue: () => { paused = false; },
+    });
+  }
+}
+
+function startTournament(playerPick) {
+  try {
+    const bracket = createTournament(playerPick.character.id, arcadeOpponents);
+    progress.tournament.active = bracket;
+    progress.tournament.lastWinnerId = null;
+    persistProgress();
+    modeSession = { mode: 'tournament', playerPick, bracket };
+    startTournamentMatch();
+  } catch (error) {
+    showToast(error.message);
+    returnToModeMenu();
+  }
+}
+
+function resumeTournament() {
+  const bracket = progress.tournament.active;
+  const playerPick = bracket ? findCharacterPick(bracket.playerId) : null;
+  if (!bracket || !playerPick) {
+    progress.tournament.active = null;
+    persistProgress();
+    showUniverseSelection();
+    return;
+  }
+  modeSession = { mode: 'tournament', playerPick, bracket };
+  startTournamentMatch();
+}
+
+function startTournamentMatch() {
+  const bracket = modeSession?.bracket;
+  const match = getCurrentTournamentMatch(bracket);
+  if (!match) {
+    returnToModeMenu();
+    return;
+  }
+  const opponentId = match.aId === bracket.playerId ? match.bId : match.aId;
+  const opponent = findCharacterPick(opponentId);
+  if (!opponent) {
+    progress.tournament.active = null;
+    persistProgress();
+    returnToModeMenu();
+    return;
+  }
+  cpuDifficulty = ['normal', 'hard', 'expert'][bracket.currentRound] ?? 'expert';
+  launchArena(modeSession.playerPick, opponent, 'tournament');
+  showModeDialogue({
+    eyebrow: `LOCAL TOURNAMENT · ${bracketRoundName(bracket.currentRound)}`,
+    title: `Round ${bracket.currentRound + 1} of 3`,
+    body: `${modeSession.playerPick.character.name} faces ${opponent.character.name}. Non-player matches are settled locally from fighter ratings.`,
+    details: describeTournamentBracket(bracket),
+    continueLabel: 'BEGIN MATCH',
+    onContinue: () => { paused = false; },
+  });
+}
+
+function updateTrainingDamage() {
+  trainingDamageElement.textContent = `LAST HIT ${trainingLastDamage} · TOTAL ${trainingTotalDamage}${trainingLastMove ? ` · ${trainingLastMove.toUpperCase()}` : ''}`;
+}
+
+function resetTrainingDummy() {
+  if (gameMode !== 'training') return;
+  p2.health = 100;
+  p2.meter = 25;
+  p2.blocking = false;
+  p2.stunTimer = 0;
+  p2.knockbackVelocity = 0;
+  p2.root.position.set(3.2, 0, 0);
+  trainingLastDamage = 0;
+  trainingTotalDamage = 0;
+  updateHealth();
+  updateMeters();
+  updateTrainingDamage();
+  showToast('TRAINING DUMMY RESET');
+}
+
+function resetTrainingSession() {
+  if (gameMode !== 'training') return;
+  trainingLastDamage = 0;
+  trainingTotalDamage = 0;
+  trainingLastMove = '';
+  resetFight();
+  trainingMoveNameElement.textContent = 'Choose a move to demonstrate';
+  trainingMoveDescriptionElement.textContent = 'The opponent stays still. Attacks and damage work normally.';
+  updateTrainingDamage();
+  showToast('TRAINING SESSION RESET');
+}
+
+function demonstrateTrainingMove(type) {
+  if (!running || gameMode !== 'training') return;
+  const move = p1.profile?.moves?.[type];
+  if (!move) return;
+  trainingLastMove = type;
+  trainingMoveNameElement.textContent = move.name;
+  trainingMoveDescriptionElement.textContent = move.description;
+  if (type === 'ultimate') {
+    p1.meter = 100;
+    updateMeters();
+  }
+  if (type === 'special') p1.specialCooldown = 0;
+  attack(p1, p2, type);
+  updateTrainingDamage();
+}
+
+modeButtons.forEach((button) => {
+  button.addEventListener('click', () => startSelectedMode(button.dataset.gameMode));
+});
 document.querySelector('#back-to-title').addEventListener('click', () => {
   universeScreen.classList.add('hidden');
   startScreen.classList.remove('hidden');
+  refreshModeMenu();
 });
 universeGrid.addEventListener('click', (event) => {
   const card = event.target.closest('[data-universe-id]');
@@ -1180,6 +1836,10 @@ selectionElements.selectionBack.addEventListener('click', () => {
 });
 selectionElements.selectionNext.addEventListener('click', () => {
   if (!selection.playerOne) return;
+  if (gameMode !== 'versus') {
+    beginSinglePlayerMode();
+    return;
+  }
   selection.step = 2;
   selection.playerTwo = null;
   selection.opponentMode = 'same';
@@ -1192,11 +1852,41 @@ selectionElements.selectionNext.addEventListener('click', () => {
 selectionElements.launchFight.addEventListener('click', begin);
 cpuDifficultySelect.addEventListener('change', () => {
   cpuDifficulty = cpuDifficultySelect.value;
-  if (cpuMode && running) {
+  progress.settings.cpuDifficulty = cpuDifficulty;
+  persistProgress();
+  if (gameMode === 'versus' && cpuMode && running) {
     p2.playerLabel = `PLAYER 2 / CPU · ${getCpuDifficulty(cpuDifficulty).label}`;
     updateFighterStatus(p2, document.querySelector('#status2'));
   }
 });
+resetProgressButton.addEventListener('click', () => {
+  if (!window.confirm('Reset local progress? This deletes saved records, unlocked rewards, story progress, and the active tournament on this browser.')) return;
+  const result = resetProgress(browserStorage, { confirmed: true });
+  if (result.ok) {
+    progress = result.progress;
+    progressReadOnly = false;
+    progressWarning = null;
+    cpuDifficulty = progress.settings.cpuDifficulty;
+    cpuDifficultySelect.value = cpuDifficulty;
+    persistProgress();
+    showToast('LOCAL PROGRESS RESET');
+  } else {
+    progressWarning = result.error === 'unavailable' ? 'unavailable' : 'reset-failed';
+    refreshModeMenu();
+  }
+});
+document.querySelectorAll('[data-training-move]').forEach((button) => {
+  button.addEventListener('click', () => demonstrateTrainingMove(button.dataset.trainingMove));
+});
+document.querySelector('#training-reset-dummy').addEventListener('click', resetTrainingDummy);
+document.querySelector('#training-reset-session').addEventListener('click', resetTrainingSession);
+document.querySelector('#training-exit').addEventListener('click', returnToModeMenu);
+modeDialogue.continue.addEventListener('click', () => {
+  const onContinue = modeContinueAction;
+  hideModeDialogue();
+  onContinue?.();
+});
+modeDialogue.menu.addEventListener('click', returnToModeMenu);
 document.querySelector('#resume-button').addEventListener('click', () => {
   paused = false;
   pauseScreen.classList.add('hidden');
@@ -1204,17 +1894,26 @@ document.querySelector('#resume-button').addEventListener('click', () => {
 document.querySelector('#restart-button').addEventListener('click', () => {
   paused = false;
   pauseScreen.classList.add('hidden');
-  resetFight();
+  modeDialogue.root.classList.add('hidden');
+  if (gameMode === 'training') resetTrainingSession();
+  else resetFight();
 });
 document.querySelector('#change-fighters-button').addEventListener('click', () => {
   running = false;
   paused = false;
   keys.clear();
   pauseScreen.classList.add('hidden');
+  modeDialogue.root.classList.add('hidden');
   hud.classList.add('hidden');
   controls.classList.add('hidden');
+  trainingPanel.classList.add('hidden');
+  selection.primaryUniverseId = null;
+  selection.step = 1;
+  selection.playerOne = null;
+  selection.playerTwo = null;
   showUniverseSelection();
 });
+document.querySelector('#mode-menu-button').addEventListener('click', returnToModeMenu);
 
 addEventListener('keydown', (event) => {
   if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
@@ -1238,11 +1937,17 @@ addEventListener('keydown', (event) => {
     if (key === '6' && !cpuMode) toggleTransformationFor(p2);
   }
   if (key === 'escape' && running) {
+    if (!modeDialogue.root.classList.contains('hidden')) return;
     paused = !paused;
     pauseScreen.classList.toggle('hidden', !paused);
   }
-  if (key === 'r' && running) resetFight();
-  if (key === 'v' && running) {
+  if (key === 'r' && running && modeDialogue.root.classList.contains('hidden')) {
+    modeDialogue.root.classList.add('hidden');
+    paused = false;
+    if (gameMode === 'training') resetTrainingSession();
+    else resetFight();
+  }
+  if (key === 'v' && running && gameMode === 'versus') {
     cpuMode = !cpuMode;
     if (selection.playerTwo) {
       p2.playerLabel = cpuMode ? `PLAYER 2 / CPU · ${getCpuDifficulty(cpuDifficulty).label}` : 'PLAYER 2';
@@ -1263,3 +1968,6 @@ addEventListener('resize', () => {
 
 addEventListener('gamepadconnected', (event) => showToast(`CONTROLLER CONNECTED: ${event.gamepad.id}`));
 addEventListener('gamepaddisconnected', () => showToast('CONTROLLER DISCONNECTED'));
+
+cpuDifficultySelect.value = cpuDifficulty;
+refreshModeMenu();
