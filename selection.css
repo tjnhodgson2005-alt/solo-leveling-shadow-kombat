@@ -1,0 +1,806 @@
+/* Rift Circuit — multiverse fighter selection layer.
+   Load after style.css. All artwork is typographic/CSS-only by design. */
+
+.selection-screen {
+  --rift-ink: #11101a;
+  --rift-panel: #1c1928;
+  --rift-panel-raised: #252132;
+  --rift-line: rgba(216, 196, 226, .16);
+  --rift-muted: #aaa3b6;
+  --rift-paper: #f3edf0;
+  --rift-lilac: #c6a8df;
+  --rift-coral: #ff806e;
+  --rift-gold: #edc879;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  overflow: auto;
+  padding: clamp(12px, 2.4vw, 34px);
+  color: var(--rift-paper);
+  text-align: left;
+  background:
+    radial-gradient(ellipse at 11% 18%, rgba(97, 69, 123, .27), transparent 34%),
+    radial-gradient(ellipse at 88% 76%, rgba(176, 79, 75, .16), transparent 31%),
+    linear-gradient(145deg, #171521 0%, #100f19 56%, #17121b 100%);
+  isolation: isolate;
+  animation: rift-screen-in .42s cubic-bezier(.2,.72,.22,1) both;
+}
+
+.selection-screen::before,
+.selection-screen::after {
+  position: fixed;
+  z-index: -1;
+  content: "";
+  pointer-events: none;
+}
+
+.selection-screen::before {
+  inset: 0;
+  opacity: .22;
+  background-image:
+    linear-gradient(rgba(217, 198, 224, .045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(217, 198, 224, .045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(90deg, #000, transparent 88%);
+}
+
+.selection-screen::after {
+  width: min(44vw, 650px);
+  height: min(44vw, 650px);
+  top: -30%;
+  right: -12%;
+  border: 1px solid rgba(221, 188, 223, .13);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 28px rgba(221, 188, 223, .025),
+    0 0 0 72px rgba(221, 188, 223, .02),
+    inset 0 0 70px rgba(152, 102, 174, .08);
+}
+
+.selection-shell {
+  width: min(100%, 1500px);
+  min-height: min-content;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 2vh, 24px);
+  animation: rift-rise .5s .06s cubic-bezier(.2,.72,.22,1) both;
+}
+
+.selection-topbar {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--rift-line);
+}
+
+.selection-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 15px;
+  margin: 0;
+  color: var(--rift-paper);
+  font-family: "Orbitron", "Trebuchet MS", sans-serif;
+  font-size: clamp(18px, 2.35vw, 30px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+
+.selection-heading::after {
+  content: "ANIME UNIVERSE KOMBAT";
+  order: -1;
+  color: var(--rift-coral);
+  font: 700 9px/1 "Rajdhani", "Arial Narrow", sans-serif;
+  letter-spacing: .25em;
+}
+
+.selection-step {
+  flex: none;
+  color: var(--rift-muted);
+  font: 700 10px/1.3 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.selection-step::before {
+  content: attr(data-step) " / ";
+  color: var(--rift-gold);
+}
+
+.selection-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.selection-toolbar > * { min-width: 0; }
+
+.selection-toolbar > p {
+  margin: 0;
+  color: var(--rift-muted);
+  font: 600 13px/1.4 "Rajdhani", "Arial Narrow", sans-serif;
+  letter-spacing: .035em;
+}
+
+.universe-total {
+  flex: none;
+  color: var(--rift-gold);
+  font: 700 10px/1.3 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .12em;
+}
+
+.back-button {
+  margin: 0;
+  padding: 9px 12px;
+  color: var(--rift-paper);
+  background: rgba(38, 34, 48, .84);
+  border: 1px solid var(--rift-line);
+  font-size: 10px;
+}
+
+.search-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  min-width: min(270px, 42vw);
+  min-height: 38px;
+  padding: 4px 10px;
+  color: var(--rift-gold);
+  background: rgba(17, 15, 24, .82);
+  border: 1px solid var(--rift-line);
+}
+
+.search-control > span {
+  flex: none;
+  font: 700 8px/1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .1em;
+}
+
+.search-control input {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 0;
+  color: var(--rift-paper);
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font: 600 13px/1.2 "Rajdhani", "Arial Narrow", sans-serif;
+}
+
+.search-control input::placeholder { color: #827b8d; }
+.search-control:focus-within { border-color: var(--rift-gold); }
+
+.selection-screen:not(#character-screen) #universe-grid {
+  max-height: none;
+  overflow: visible;
+}
+
+.universe-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 30vh;
+  min-height: 92px;
+  overflow: auto;
+  padding: 2px 3px 5px 1px;
+  scrollbar-color: #6c596f #1a1722;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.universe-card {
+  --card-accent: var(--accent-color, #b997d0);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 49px;
+  overflow: hidden;
+  padding: 7px 8px;
+  color: #e9e1ea;
+  background: linear-gradient(120deg, rgba(42, 37, 53, .96), rgba(29, 26, 39, .93));
+  border: 1px solid rgba(213, 196, 224, .11);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: transform .18s ease, border-color .18s ease, background-color .18s ease, color .18s ease;
+}
+
+.universe-card::before {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0;
+  height: 2px;
+  content: "";
+  background: var(--card-accent);
+  opacity: .68;
+  transform: scaleX(.38);
+  transform-origin: left;
+  transition: transform .2s ease, opacity .2s ease;
+}
+
+.universe-card::after {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  content: "";
+  opacity: .58;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 88% 8%, color-mix(in srgb, var(--card-accent) 24%, transparent), transparent 57%),
+    repeating-linear-gradient(135deg, transparent 0 20px, rgba(255, 255, 255, .025) 21px, transparent 22px 40px);
+}
+
+.universe-card:hover {
+  z-index: 1;
+  color: #fff;
+  border-color: color-mix(in srgb, var(--card-accent) 75%, white 10%);
+  transform: translateY(-2px);
+}
+
+.universe-card:hover::before,
+.universe-card:focus-visible::before,
+.universe-card[aria-selected="true"]::before,
+.universe-card.selected::before,
+.universe-card.active::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.universe-card[aria-selected="true"],
+.universe-card.selected,
+.universe-card.active {
+  color: #fff;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--card-accent) 24%, #30263a), #292331);
+  border-color: color-mix(in srgb, var(--card-accent) 75%, white 10%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 26%, transparent);
+}
+
+.universe-mark {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--card-accent);
+  font: 800 10px/1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: -.06em;
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--card-accent) 20%, transparent), transparent 70%),
+    #17151f;
+  border: 1px solid color-mix(in srgb, var(--card-accent) 42%, transparent);
+  border-radius: 50%;
+}
+
+.universe-card-meta {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+  color: inherit;
+  font: 700 10px/1.12 "Rajdhani", "Arial Narrow", sans-serif;
+  letter-spacing: .025em;
+  text-overflow: ellipsis;
+}
+
+.universe-card-meta > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.character-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+}
+
+.character-card {
+  --fighter-accent: var(--accent-color, #c2a1d8);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  color: var(--rift-paper);
+  background: linear-gradient(155deg, rgba(39, 35, 49, .98), rgba(25, 23, 33, .98));
+  border: 1px solid rgba(216, 197, 224, .15);
+  border-radius: 4px;
+  box-shadow: 0 8px 22px rgba(5, 4, 10, .16);
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: normal;
+  text-align: left;
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+
+.character-card::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 30px;
+  height: 30px;
+  content: "";
+  border-top: 2px solid color-mix(in srgb, var(--fighter-accent) 75%, transparent);
+  border-right: 2px solid color-mix(in srgb, var(--fighter-accent) 75%, transparent);
+  opacity: .72;
+  pointer-events: none;
+}
+
+.character-card:hover {
+  z-index: 1;
+  border-color: color-mix(in srgb, var(--fighter-accent) 75%, white 8%);
+  box-shadow: 0 12px 28px rgba(5, 4, 10, .3);
+  transform: translateY(-3px);
+}
+
+.character-card[aria-selected="true"],
+.character-card.selected,
+.character-card.active {
+  border-color: var(--fighter-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fighter-accent) 45%, transparent), 0 0 0 2px color-mix(in srgb, var(--fighter-accent) 20%, transparent);
+}
+
+.character-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: clamp(108px, 17vh, 190px);
+  overflow: hidden;
+  color: var(--fighter-accent);
+  background:
+    radial-gradient(ellipse at 50% 72%, color-mix(in srgb, var(--fighter-accent) 27%, transparent), transparent 48%),
+    linear-gradient(160deg, color-mix(in srgb, var(--fighter-accent) 11%, #24202f), #17151f 73%);
+  border-bottom: 1px solid rgba(216, 197, 224, .12);
+}
+
+.character-art::before {
+  position: absolute;
+  inset: 12% 13% -28%;
+  content: "";
+  border: 1px solid color-mix(in srgb, var(--fighter-accent) 30%, transparent);
+  border-radius: 50% 50% 38% 38%;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--fighter-accent) 12%, transparent), transparent 64%);
+  transform: rotate(-10deg);
+  transition: transform .35s cubic-bezier(.2,.7,.2,1);
+}
+
+.character-card:hover .character-art::before {
+  transform: rotate(-4deg) scale(1.04);
+}
+
+.character-art::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  opacity: .38;
+  background: repeating-linear-gradient(118deg, transparent 0 18px, rgba(255,255,255,.045) 19px, transparent 20px 38px);
+  pointer-events: none;
+}
+
+.character-art > :first-child {
+  position: relative;
+  z-index: 1;
+}
+
+.character-art:not(:empty) {
+  isolation: isolate;
+}
+
+.character-art .monogram,
+.character-art [data-monogram] {
+  display: grid;
+  place-items: center;
+  width: clamp(56px, 7vw, 88px);
+  height: clamp(56px, 7vw, 88px);
+  color: var(--fighter-accent);
+  font: 800 clamp(20px, 3vw, 35px)/1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: -.1em;
+  text-shadow: 0 5px 20px color-mix(in srgb, var(--fighter-accent) 30%, transparent);
+  background: rgba(19, 17, 26, .5);
+  border: 1px solid color-mix(in srgb, var(--fighter-accent) 42%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 9px rgba(18, 16, 25, .22), inset 0 0 24px color-mix(in srgb, var(--fighter-accent) 12%, transparent);
+}
+
+.character-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 11px 11px 12px;
+}
+
+.character-name {
+  overflow: hidden;
+  margin: 0;
+  color: #fff7f2;
+  font: 800 clamp(12px, 1.1vw, 15px)/1.1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .025em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.character-style {
+  overflow: hidden;
+  color: var(--fighter-accent);
+  font: 700 10px/1.15 "Rajdhani", "Arial Narrow", sans-serif;
+  letter-spacing: .15em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.character-description {
+  display: -webkit-box;
+  overflow: hidden;
+  min-height: 2.45em;
+  margin: 2px 0 0;
+  color: #cbc3d1;
+  font: 500 12px/1.25 "Rajdhani", "Arial Narrow", sans-serif;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.character-ability {
+  display: -webkit-box;
+  overflow: hidden;
+  min-height: 2.55em;
+  margin: 2px 0 0;
+  color: #bcb4c3;
+  font: 500 12px/1.28 "Rajdhani", "Arial Narrow", sans-serif;
+  letter-spacing: .015em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.fighter-slots {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fighter-slot {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 53px;
+  padding: 7px 10px;
+  color: #dfd7e2;
+  background: rgba(29, 26, 38, .72);
+  border: 1px dashed rgba(210, 190, 220, .27);
+  border-radius: 3px;
+  font: 700 10px/1.2 "Rajdhani", "Arial Narrow", sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.fighter-slot::before {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 31px;
+  height: 35px;
+  content: attr(data-slot);
+  color: var(--rift-gold);
+  font: 700 10px/1 "Orbitron", "Trebuchet MS", sans-serif;
+  background: linear-gradient(145deg, rgba(237, 200, 121, .12), rgba(237, 200, 121, .025));
+  border: 1px solid rgba(237, 200, 121, .28);
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%);
+}
+
+.fighter-slot:empty::after {
+  content: "Choose fighter";
+  overflow: hidden;
+  color: #9c94a5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fighter-slot:not(:empty) {
+  border-style: solid;
+  border-color: rgba(207, 175, 222, .34);
+}
+
+.fighter-slot-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fighter-slot-copy strong {
+  color: var(--rift-gold);
+  font: 700 8px/1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .11em;
+}
+
+.fighter-slot-copy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mode-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: #17151f;
+  border: 1px solid var(--rift-line);
+  border-radius: 3px;
+}
+
+.mode-option {
+  min-height: 32px;
+  padding: 0 12px;
+  color: #a9a1b2;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  font: 700 10px/1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.mode-option:hover { color: #fff; }
+
+.mode-option[aria-pressed="true"],
+.mode-option.selected,
+.mode-option.active {
+  color: #fff2e7;
+  background: rgba(255, 128, 110, .13);
+  border-color: rgba(255, 128, 110, .37);
+  box-shadow: inset 0 -2px 0 var(--rift-coral);
+}
+
+.opponent-universe-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  padding: 9px 12px;
+  color: #d8d0dd;
+  background: linear-gradient(90deg, rgba(178, 109, 119, .1), rgba(31, 27, 39, .74) 40%);
+  border-left: 2px solid var(--rift-coral);
+  font: 700 11px/1.3 "Rajdhani", "Arial Narrow", sans-serif;
+  letter-spacing: .08em;
+}
+
+.opponent-universe-panel strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #fff0e9;
+  font: 700 9px/1.3 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .12em;
+}
+
+.opponent-universe-panel span {
+  color: #bcb3c2;
+  font: 600 11px/1.3 "Rajdhani", "Arial Narrow", sans-serif;
+}
+
+.selection-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 3px;
+}
+
+.selection-actions button,
+.selection-actions [role="button"] {
+  min-height: 42px;
+  color: #f9f0eb;
+  background: linear-gradient(105deg, #a94f5b, #d37968);
+  border: 1px solid rgba(255, 205, 178, .46);
+  border-radius: 2px;
+  box-shadow: 0 5px 18px rgba(159, 71, 76, .18), inset 0 1px rgba(255,255,255,.18);
+  font: 800 11px/1 "Orbitron", "Trebuchet MS", sans-serif;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform .18s ease, filter .18s ease, box-shadow .18s ease;
+}
+
+.selection-actions button:hover,
+.selection-actions [role="button"]:hover {
+  filter: brightness(1.12);
+  box-shadow: 0 8px 24px rgba(159, 71, 76, .28), inset 0 1px rgba(255,255,255,.2);
+  transform: translateY(-2px);
+}
+
+.selection-action-buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.selection-actions #selection-back {
+  margin: 0;
+  color: #d9d0df;
+  background: rgba(36, 32, 46, .9);
+  border: 1px solid var(--rift-line);
+  box-shadow: none;
+}
+
+.selection-actions #selection-back:hover {
+  color: #fff;
+  background: #302a3b;
+  transform: translateY(-1px);
+}
+
+.selection-feedback {
+  min-width: 0;
+  color: var(--rift-muted);
+  font: 600 12px/1.35 "Rajdhani", "Arial Narrow", sans-serif;
+}
+
+.selection-actions button:disabled,
+.selection-actions [aria-disabled="true"] {
+  color: #847b8d;
+  background: #292531;
+  border-color: #413b49;
+  box-shadow: none;
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+}
+
+.selection-empty {
+  display: grid;
+  min-height: 145px;
+  place-items: center;
+  padding: 22px;
+  color: #bcb3c4;
+  text-align: center;
+  background:
+    linear-gradient(135deg, transparent 49.7%, rgba(213, 188, 222, .07) 50%, transparent 50.3%),
+    rgba(29, 26, 38, .7);
+  border: 1px dashed rgba(213, 188, 222, .22);
+  font: 600 13px/1.5 "Rajdhani", "Arial Narrow", sans-serif;
+  letter-spacing: .05em;
+}
+
+.selection-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  color: #8e8798;
+  border-top: 1px solid rgba(216, 196, 226, .1);
+  font: 600 9px/1.4 "Rajdhani", "Arial Narrow", sans-serif;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+
+.selection-screen :focus-visible {
+  outline: 2px solid var(--rift-gold);
+  outline-offset: 3px;
+}
+
+@keyframes rift-screen-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes rift-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (min-width: 1500px) {
+  .universe-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+
+@media (max-width: 1050px) {
+  .universe-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); max-height: 27vh; }
+  .character-grid { gap: 7px; }
+  .character-details { padding: 9px; }
+  .character-ability { font-size: 11px; }
+}
+
+@media (max-width: 760px) {
+  .selection-screen { padding: 12px; }
+  .selection-shell { gap: 13px; }
+  .selection-topbar { align-items: flex-start; }
+  .selection-heading { font-size: clamp(17px, 4.7vw, 25px); }
+  .selection-step { padding-top: 5px; font-size: 8px; }
+  .selection-toolbar { align-items: flex-start; flex-direction: column; }
+  .search-control { width: 100%; min-width: 0; }
+  .universe-total { font-size: 8px; }
+  .universe-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    max-height: 24vh;
+  }
+  .universe-card { min-height: 43px; gap: 6px; padding: 5px 6px; }
+  .universe-mark { width: 24px; height: 24px; font-size: 9px; }
+  .universe-card-meta { font-size: 9px; }
+  .character-grid {
+    grid-template-columns: repeat(5, minmax(132px, 1fr));
+    overflow-x: auto;
+    padding: 2px 2px 8px;
+    scroll-snap-type: x mandatory;
+    scrollbar-color: #6c596f #1a1722;
+    scrollbar-width: thin;
+  }
+  .character-card { scroll-snap-align: start; }
+  .character-art { min-height: 118px; }
+  .character-name { font-size: 12px; }
+  .fighter-slots { gap: 5px; }
+  .fighter-slot { gap: 6px; min-height: 46px; padding: 5px; font-size: 9px; }
+  .fighter-slot::before { width: 25px; height: 30px; font-size: 8px; }
+  .mode-option { padding: 0 9px; }
+}
+
+@media (max-width: 460px) {
+  .selection-screen { padding: 10px 9px; }
+  .selection-topbar { gap: 7px; padding-bottom: 9px; }
+  .selection-heading { gap: 6px; font-size: 16px; letter-spacing: .045em; }
+  .selection-heading::after { font-size: 8px; }
+  .selection-step { max-width: 74px; text-align: right; line-height: 1.5; }
+  .universe-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: 22vh; }
+  .character-grid { grid-template-columns: repeat(5, minmax(122px, 1fr)); }
+  .character-art { min-height: 108px; }
+  .character-details { padding: 8px; }
+  .character-ability { font-size: 10px; }
+  .fighter-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fighter-slot { min-width: 0; }
+  .opponent-universe-panel { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .selection-actions { align-items: stretch; flex-direction: column; }
+  .selection-action-buttons { align-items: stretch; flex-direction: column; }
+  .selection-actions button,
+  .selection-actions [role="button"] { width: 100%; }
+  .selection-footer { align-items: flex-start; flex-direction: column; gap: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selection-screen,
+  .selection-shell,
+  .universe-card,
+  .universe-card::before,
+  .character-card,
+  .character-art::before,
+  .mode-option,
+  .selection-actions button,
+  .selection-actions [role="button"] {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}

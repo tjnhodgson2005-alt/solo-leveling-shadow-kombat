@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import './style.css';
+import './selection.css';
+import { animeUniverses, getAnimeUniverse, totalCharacterSlots } from './src/data/animeRoster.js';
 
 const game = document.querySelector('#game');
 const startScreen = document.querySelector('#start-screen');
+const universeScreen = document.querySelector('#universe-screen');
+const characterScreen = document.querySelector('#character-screen');
 const pauseScreen = document.querySelector('#pause-screen');
 const hud = document.querySelector('#hud');
 const controls = document.querySelector('#controls');
@@ -10,6 +14,11 @@ const toast = document.querySelector('#toast');
 const message = document.querySelector('#fight-message');
 const health1El = document.querySelector('#health1');
 const health2El = document.querySelector('#health2');
+const fighterOneNameEl = document.querySelector('#fighter-one-name');
+const fighterTwoNameEl = document.querySelector('#fighter-two-name');
+const universeGrid = document.querySelector('#universe-grid');
+const opponentUniverseGrid = document.querySelector('#opponent-universe-grid');
+const characterGrid = document.querySelector('#character-grid');
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x090817);
@@ -137,8 +146,8 @@ function makeFighter({ name, color, accent, x, facing }) {
   };
 }
 
-const p1 = makeFighter({ name: 'SHADOW HUNTER', color: 0x33245f, accent: 0x9c70ff, x: -3.2, facing: Math.PI / 2 });
-const p2 = makeFighter({ name: 'DUNGEON KNIGHT', color: 0x63283b, accent: 0xff547b, x: 3.2, facing: -Math.PI / 2 });
+const p1 = makeFighter({ name: 'PLAYER ONE', color: 0x33245f, accent: 0x9c70ff, x: -3.2, facing: Math.PI / 2 });
+const p2 = makeFighter({ name: 'PLAYER TWO', color: 0x63283b, accent: 0xff547b, x: 3.2, facing: -Math.PI / 2 });
 
 const keys = new Set();
 let running = false;
@@ -149,6 +158,241 @@ let round = 1;
 let toastTimer = 0;
 let messageTimer = 0;
 let cpuMode = true;
+const selection = {
+  primaryUniverseId: null,
+  crossoverUniverseId: null,
+  opponentMode: 'same',
+  step: 1,
+  playerOne: null,
+  playerTwo: null,
+};
+
+const selectionElements = {
+  universeSearch: document.querySelector('#universe-search'),
+  universeEmpty: document.querySelector('#universe-empty'),
+  universeSummary: document.querySelector('#universe-summary'),
+  characterSearch: document.querySelector('#character-search'),
+  characterHeading: document.querySelector('#character-heading'),
+  characterEyebrow: document.querySelector('#character-eyebrow'),
+  characterDescription: document.querySelector('#character-universe-description'),
+  characterEmpty: document.querySelector('#character-empty'),
+  opponentModeControls: document.querySelector('#opponent-mode-controls'),
+  opponentUniversePanel: document.querySelector('#opponent-universe-panel'),
+  opponentUniverseSearch: document.querySelector('#opponent-universe-search'),
+  opponentUniverseTitle: document.querySelector('#opponent-universe-title'),
+  opponentUniverseHint: document.querySelector('#opponent-universe-hint'),
+  playerOneChoice: document.querySelector('#player-one-choice'),
+  playerTwoChoice: document.querySelector('#player-two-choice'),
+  selectionStep: document.querySelector('#selection-step'),
+  selectionFeedback: document.querySelector('#selection-feedback'),
+  selectionBack: document.querySelector('#selection-back'),
+  selectionNext: document.querySelector('#selection-next'),
+  launchFight: document.querySelector('#launch-fight'),
+};
+
+function makeUniverseCard(universe, { selectedId = null, crossover = false } = {}) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = `universe-card${selectedId === universe.id ? ' selected' : ''}`;
+  card.dataset[crossover ? 'crossoverUniverse' : 'universeId'] = universe.id;
+  card.style.setProperty('--accent-color', universe.accentColor);
+  card.setAttribute('aria-pressed', String(selectedId === universe.id));
+  card.setAttribute('aria-label', `${universe.name}, ${universe.genre}, five fighters`);
+
+  const mark = document.createElement('span');
+  mark.className = 'universe-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  mark.textContent = universe.mark;
+
+  const meta = document.createElement('span');
+  meta.className = 'universe-card-meta';
+  const name = document.createElement('strong');
+  name.textContent = universe.name;
+  const genre = document.createElement('span');
+  genre.textContent = universe.genre;
+  meta.append(name, genre);
+  card.append(mark, meta);
+  return card;
+}
+
+function makeCharacterCard(universe, character, selectedId) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = `character-card${selectedId === character.id ? ' selected' : ''}`;
+  card.dataset.characterId = character.id;
+  card.style.setProperty('--accent-color', character.accentColor);
+  card.setAttribute('aria-pressed', String(selectedId === character.id));
+  card.setAttribute('aria-label', `${character.name}, ${character.style}. ${character.description} Signature ability: ${character.signatureAbility}`);
+
+  const portrait = document.createElement('span');
+  portrait.className = 'character-art';
+  portrait.setAttribute('aria-label', `Placeholder portrait for ${character.name}`);
+  const monogram = character.name.split(/[\s"'’.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  const mark = document.createElement('span');
+  mark.className = 'monogram';
+  mark.dataset.monogram = monogram;
+  mark.textContent = monogram;
+  portrait.append(mark);
+
+  const details = document.createElement('span');
+  details.className = 'character-details';
+  const name = document.createElement('strong');
+  name.className = 'character-name';
+  name.textContent = character.name;
+  const style = document.createElement('span');
+  style.className = 'character-style';
+  style.textContent = character.style;
+  const description = document.createElement('span');
+  description.className = 'character-description';
+  description.textContent = character.description;
+  const ability = document.createElement('span');
+  ability.className = 'character-ability';
+  ability.textContent = character.signatureAbility;
+  ability.title = `Signature ability: ${character.signatureAbility}`;
+  details.append(name, style, description, ability);
+  card.append(portrait, details);
+  return card;
+}
+
+function renderUniverseCards(target, { query = '', excludeId = null, selectedId = null, crossover = false } = {}) {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const visibleUniverses = animeUniverses.filter((universe) => (
+    universe.id !== excludeId
+    && `${universe.name} ${universe.genre} ${universe.description}`.toLocaleLowerCase().includes(normalizedQuery)
+  ));
+  target.replaceChildren(...visibleUniverses.map((universe) => makeUniverseCard(universe, { selectedId, crossover })));
+  return visibleUniverses.length;
+}
+
+function getOpponentUniverse() {
+  if (selection.opponentMode === 'same') return getAnimeUniverse(selection.primaryUniverseId);
+  return getAnimeUniverse(selection.crossoverUniverseId);
+}
+
+function renderSelectionScreen() {
+  const primaryUniverse = getAnimeUniverse(selection.primaryUniverseId);
+  const isOpponentStep = selection.step === 2;
+  const opponentUniverse = isOpponentStep ? getOpponentUniverse() : null;
+  const activeUniverse = isOpponentStep ? opponentUniverse : primaryUniverse;
+  const selectedCharacter = isOpponentStep ? selection.playerTwo?.character : selection.playerOne?.character;
+  const characterQuery = selectionElements.characterSearch.value.trim().toLocaleLowerCase();
+
+  selectionElements.opponentModeControls.classList.toggle('hidden', !isOpponentStep);
+  selectionElements.opponentUniversePanel.classList.toggle('hidden', !(isOpponentStep && selection.opponentMode === 'crossover'));
+  document.querySelectorAll('[data-opponent-mode]').forEach((button) => {
+    const selected = button.dataset.opponentMode === selection.opponentMode;
+    button.setAttribute('aria-pressed', String(selected));
+    button.classList.toggle('selected', selected);
+  });
+
+  selectionElements.characterEyebrow.textContent = isOpponentStep
+    ? 'STEP 03 · CHOOSE AN OPPONENT'
+    : 'STEP 02 · SELECT YOUR FIGHTER';
+  selectionElements.selectionStep.dataset.step = isOpponentStep ? '03' : '02';
+  selectionElements.characterHeading.textContent = activeUniverse
+    ? activeUniverse.name
+    : isOpponentStep ? 'Choose a crossover universe' : 'Choose a character';
+  selectionElements.selectionStep.textContent = isOpponentStep ? 'PLAYER 2 / CPU' : 'PLAYER 1';
+  selectionElements.characterDescription.textContent = activeUniverse
+    ? `${activeUniverse.genre} · ${activeUniverse.description}`
+    : isOpponentStep ? 'Select another universe to load its five-character roster.' : 'Select a universe to see its five fighters.';
+
+  selectionElements.playerOneChoice.textContent = selection.playerOne
+    ? `${selection.playerOne.character.name} · ${selection.playerOne.universe.name}`
+    : 'Choose a fighter';
+  selectionElements.playerTwoChoice.textContent = selection.playerTwo
+    ? `${selection.playerTwo.character.name} · ${selection.playerTwo.universe.name}`
+    : 'Choose an opponent';
+
+  const matchingCharacters = activeUniverse
+    ? activeUniverse.characters.filter((character) => `${character.name} ${character.style} ${character.description} ${character.signatureAbility}`.toLocaleLowerCase().includes(characterQuery))
+    : [];
+  const selectedId = selectedCharacter?.id ?? null;
+  characterGrid.replaceChildren(...matchingCharacters.map((character) => makeCharacterCard(activeUniverse, character, selectedId)));
+  characterGrid.classList.toggle('hidden', matchingCharacters.length === 0);
+  selectionElements.characterEmpty.classList.toggle('hidden', matchingCharacters.length > 0);
+  selectionElements.characterEmpty.textContent = !activeUniverse
+    ? 'Choose a different universe above to load its five fighters.'
+    : 'No fighter matches that search.';
+
+  if (isOpponentStep && selection.opponentMode === 'crossover') {
+    const universeCount = renderUniverseCards(opponentUniverseGrid, {
+      query: selectionElements.opponentUniverseSearch.value,
+      excludeId: selection.primaryUniverseId,
+      selectedId: selection.crossoverUniverseId,
+      crossover: true,
+    });
+    selectionElements.opponentUniverseTitle.textContent = opponentUniverse
+      ? `CROSSOVER · ${opponentUniverse.name}`
+      : 'CROSSOVER UNIVERSE';
+    selectionElements.opponentUniverseHint.textContent = opponentUniverse
+      ? `${opponentUniverse.genre} · Choose one of its five fighters below.`
+      : 'Choose a different anime world for your opponent.';
+    opponentUniverseGrid.classList.toggle('hidden', universeCount === 0);
+    selectionElements.opponentUniverseHint.classList.toggle('hidden', universeCount > 0 && !opponentUniverse);
+  }
+
+  selectionElements.selectionBack.textContent = isOpponentStep ? 'Back to player one' : 'Back to universes';
+  selectionElements.selectionNext.classList.toggle('hidden', isOpponentStep);
+  selectionElements.selectionNext.disabled = !selection.playerOne;
+  selectionElements.launchFight.classList.toggle('hidden', !isOpponentStep || !selection.playerTwo);
+  selectionElements.selectionFeedback.textContent = isOpponentStep
+    ? selection.playerTwo
+      ? 'Both fighters are ready.'
+      : selection.opponentMode === 'crossover' && !opponentUniverse
+        ? 'Choose a different universe, then select your opponent.'
+        : 'Select one of the five fighters.'
+    : selection.playerOne
+      ? 'Fighter selected. Continue to choose an opponent.'
+      : 'Choose one of the five fighters.';
+}
+
+function showUniverseSelection() {
+  startScreen.classList.add('hidden');
+  characterScreen.classList.add('hidden');
+  universeScreen.classList.remove('hidden');
+  const count = renderUniverseCards(universeGrid, { query: selectionElements.universeSearch.value, selectedId: selection.primaryUniverseId });
+  selectionElements.universeEmpty.classList.toggle('hidden', count > 0);
+  selectionElements.universeSummary.textContent = `${count} of ${animeUniverses.length} universes · ${totalCharacterSlots} distinct fighter slots`;
+}
+
+function choosePrimaryUniverse(universeId) {
+  selection.primaryUniverseId = universeId;
+  selection.crossoverUniverseId = null;
+  selection.opponentMode = 'same';
+  selection.step = 1;
+  selection.playerOne = null;
+  selection.playerTwo = null;
+  selectionElements.characterSearch.value = '';
+  selectionElements.opponentUniverseSearch.value = '';
+  universeScreen.classList.add('hidden');
+  characterScreen.classList.remove('hidden');
+  renderSelectionScreen();
+}
+
+function chooseCrossoverUniverse(universeId) {
+  selection.crossoverUniverseId = universeId;
+  selection.playerTwo = null;
+  selectionElements.characterSearch.value = '';
+  renderSelectionScreen();
+}
+
+function chooseCharacter(characterId) {
+  const universe = selection.step === 1
+    ? getAnimeUniverse(selection.primaryUniverseId)
+    : getOpponentUniverse();
+  const character = universe?.characters.find((entry) => entry.id === characterId);
+  if (!universe || !character) return;
+
+  const fighter = { universe, character };
+  if (selection.step === 1) {
+    selection.playerOne = fighter;
+    selection.playerTwo = null;
+  } else {
+    selection.playerTwo = fighter;
+  }
+  renderSelectionScreen();
+}
 
 function showToast(text) {
   toast.textContent = text;
@@ -205,7 +449,7 @@ function attack(attacker, defender, type) {
     showToast(blocked ? 'BLOCKED!' : `${actualDamage} DAMAGE`);
     if (defender.health <= 0) {
       gameOver = true;
-      announce(`${attacker === p1 ? 'PLAYER 1' : 'PLAYER 2'} WINS`, 3);
+      announce(`${attacker.name} WINS`, 3);
       showToast('ROUND COMPLETE · PRESS R TO REMATCH');
     }
   } else {
@@ -320,22 +564,96 @@ function animate(time) {
 }
 requestAnimationFrame(animate);
 
+function applySelectedFighter(fighter, pick, nameElement, statusElement, label) {
+  const { universe, character } = pick;
+  fighter.name = character.name.toUpperCase();
+  fighter.bodyMat.color.set(character.color);
+  fighter.accentMat.color.set(character.accentColor);
+  fighter.aura.material.color.set(character.accentColor);
+  fighter.torso.material = fighter.bodyMat;
+  nameElement.textContent = character.name;
+  statusElement.textContent = `${label} · ${universe.name}`;
+}
+
 function begin() {
+  if (!selection.playerOne || !selection.playerTwo) return;
+  applySelectedFighter(p1, selection.playerOne, fighterOneNameEl, document.querySelector('#status1'), 'PLAYER 1');
+  applySelectedFighter(p2, selection.playerTwo, fighterTwoNameEl, document.querySelector('#status2'), cpuMode ? 'PLAYER 2 / CPU' : 'PLAYER 2');
   running = true;
   paused = false;
   startScreen.classList.add('hidden');
+  universeScreen.classList.add('hidden');
+  characterScreen.classList.add('hidden');
   pauseScreen.classList.add('hidden');
   hud.classList.remove('hidden');
   controls.classList.remove('hidden');
   resetFight();
-  showToast('PLAYER 2 IS CPU · CONNECT A SECOND KEYBOARD SETUP LATER FOR LOCAL VERSUS');
+  showToast(cpuMode ? 'PLAYER 2 IS CPU · PRESS V FOR LOCAL KEYBOARD VERSUS' : 'LOCAL KEYBOARD VERSUS');
 }
-document.querySelector('#start-button').addEventListener('click', begin);
+
+document.querySelector('#start-button').addEventListener('click', showUniverseSelection);
+document.querySelector('#back-to-title').addEventListener('click', () => {
+  universeScreen.classList.add('hidden');
+  startScreen.classList.remove('hidden');
+});
+universeGrid.addEventListener('click', (event) => {
+  const card = event.target.closest('[data-universe-id]');
+  if (card) choosePrimaryUniverse(card.dataset.universeId);
+});
+opponentUniverseGrid.addEventListener('click', (event) => {
+  const card = event.target.closest('[data-crossover-universe]');
+  if (card) chooseCrossoverUniverse(card.dataset.crossoverUniverse);
+});
+characterGrid.addEventListener('click', (event) => {
+  const card = event.target.closest('[data-character-id]');
+  if (card) chooseCharacter(card.dataset.characterId);
+});
+selectionElements.universeSearch.addEventListener('input', showUniverseSelection);
+selectionElements.characterSearch.addEventListener('input', renderSelectionScreen);
+selectionElements.opponentUniverseSearch.addEventListener('input', renderSelectionScreen);
+document.querySelectorAll('[data-opponent-mode]').forEach((button) => {
+  button.addEventListener('click', () => {
+    selection.opponentMode = button.dataset.opponentMode;
+    selection.crossoverUniverseId = null;
+    selection.playerTwo = null;
+    selectionElements.characterSearch.value = '';
+    selectionElements.opponentUniverseSearch.value = '';
+    renderSelectionScreen();
+  });
+});
+selectionElements.selectionBack.addEventListener('click', () => {
+  if (selection.step === 2) {
+    selection.step = 1;
+    selection.playerTwo = null;
+    selection.opponentMode = 'same';
+    selection.crossoverUniverseId = null;
+    selectionElements.characterSearch.value = '';
+    renderSelectionScreen();
+    return;
+  }
+  characterScreen.classList.add('hidden');
+  showUniverseSelection();
+});
+selectionElements.selectionNext.addEventListener('click', () => {
+  if (!selection.playerOne) return;
+  selection.step = 2;
+  selection.playerTwo = null;
+  selection.opponentMode = 'same';
+  selection.crossoverUniverseId = null;
+  selectionElements.characterSearch.value = '';
+  selectionElements.opponentUniverseSearch.value = '';
+  renderSelectionScreen();
+});
+selectionElements.launchFight.addEventListener('click', begin);
 document.querySelector('#resume-button').addEventListener('click', () => {
   paused = false;
   pauseScreen.classList.add('hidden');
 });
-document.querySelector('#restart-button').addEventListener('click', resetFight);
+document.querySelector('#restart-button').addEventListener('click', () => {
+  paused = false;
+  pauseScreen.classList.add('hidden');
+  resetFight();
+});
 
 addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();

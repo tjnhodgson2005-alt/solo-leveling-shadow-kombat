@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#090914" />
     <link rel="icon" href="data:," />
-    <title>Solo Leveling: Shadow Kombat</title>
+    <title>Anime Universe Kombat</title>
   </head>
   <body>
     <div id="game">
       <div id="hud" class="hidden">
         <div class="fighter-hud left">
-          <div class="fighter-name">SHADOW HUNTER</div>
+          <div id="fighter-one-name" class="fighter-name">PLAYER ONE</div>
           <div class="health-track"><div id="health1" class="health-fill"></div></div>
           <div id="status1" class="status">PLAYER 1</div>
         </div>
         <div class="round-label">ROUND <span id="round">1</span></div>
         <div class="fighter-hud right">
-          <div class="fighter-name">DUNGEON KNIGHT</div>
+          <div id="fighter-two-name" class="fighter-name">PLAYER TWO</div>
           <div class="health-track"><div id="health2" class="health-fill"></div></div>
           <div id="status2" class="status">PLAYER 2 / CPU</div>
         </div>
@@ -25,12 +25,103 @@
       </div>
 
       <section id="start-screen" class="screen">
-        <div class="eyebrow">A FAN-MADE FIGHTING GAME PROTOTYPE</div>
-        <h1>SOLO LEVELING</h1>
-        <h2>SHADOW <span>KOMBAT</span></h2>
-        <p class="tagline">RISE FROM THE SHADOWS. CONQUER THE DUNGEONS.</p>
-        <button id="start-button" class="primary-button">ENTER THE ARENA</button>
-        <p class="small-note">Prototype build · Original placeholder fighters · More systems to come</p>
+        <div class="eyebrow">THE ANIME CROSSOVER FIGHTING GAME</div>
+        <h1>ANIME UNIVERSE</h1>
+        <h2><span>KOMBAT</span></h2>
+        <p class="tagline">CHOOSE YOUR REALM. CHALLENGE THE MULTIVERSE.</p>
+        <button id="start-button" class="primary-button">SELECT YOUR UNIVERSE</button>
+        <p class="small-note">56 universes · 280 fighter slots · local arena combat</p>
+      </section>
+
+      <section id="universe-screen" class="selection-screen hidden" aria-labelledby="universe-heading">
+        <div class="selection-shell">
+          <header class="selection-topbar">
+            <div>
+              <p class="eyebrow">STEP 01 · CHOOSE YOUR WORLD</p>
+              <h2 id="universe-heading" class="selection-heading">Select an anime universe</h2>
+            </div>
+            <span class="universe-total">56 WORLDS · 280 FIGHTERS</span>
+            <button id="back-to-title" class="secondary-button back-button" type="button">MAIN MENU</button>
+          </header>
+          <div class="selection-toolbar">
+            <p id="universe-summary">Every universe has its own five-fighter roster.</p>
+            <label class="search-control" for="universe-search">
+              <span>SEARCH WORLDS</span>
+              <input id="universe-search" type="search" placeholder="Find a universe" autocomplete="off" />
+            </label>
+          </div>
+          <div id="universe-grid" class="universe-grid" role="group" aria-label="Anime universes"></div>
+          <p id="universe-empty" class="selection-empty hidden">No universe matches that search.</p>
+          <footer class="selection-footer">
+            <span>56 UNIVERSES · 5 FIGHTERS EACH</span>
+            <span>ALL ROSTERS RUN LOCALLY</span>
+          </footer>
+        </div>
+      </section>
+
+      <section id="character-screen" class="selection-screen hidden" aria-labelledby="character-heading">
+        <div class="selection-shell">
+          <header class="selection-topbar">
+            <div>
+              <p id="character-eyebrow" class="eyebrow">STEP 02 · SELECT YOUR FIGHTER</p>
+              <h2 id="character-heading" class="selection-heading">Choose a character</h2>
+            </div>
+            <span id="selection-step" class="selection-step">PLAYER 1</span>
+          </header>
+
+          <div class="selection-toolbar">
+            <p id="character-universe-description"></p>
+            <label class="search-control" for="character-search">
+              <span>SEARCH FIGHTERS</span>
+              <input id="character-search" type="search" placeholder="Find a character" autocomplete="off" />
+            </label>
+          </div>
+
+          <div class="fighter-slots" aria-label="Selected fighters">
+            <div id="player-one-slot" class="fighter-slot" data-slot="P1">
+              <span class="fighter-slot-copy"><strong>PLAYER ONE</strong><span id="player-one-choice">Choose a fighter</span></span>
+            </div>
+            <div id="player-two-slot" class="fighter-slot" data-slot="P2">
+              <span class="fighter-slot-copy"><strong>PLAYER TWO / CPU</strong><span id="player-two-choice">Choose an opponent</span></span>
+            </div>
+          </div>
+
+          <div id="opponent-mode-controls" class="selection-toolbar hidden">
+            <p id="opponent-mode-label">Choose your opponent’s universe.</p>
+            <div class="mode-toggle" role="group" aria-label="Opponent universe mode">
+              <button class="mode-option" type="button" data-opponent-mode="same" aria-pressed="true">Same universe</button>
+              <button class="mode-option" type="button" data-opponent-mode="crossover" aria-pressed="false">Crossover</button>
+            </div>
+          </div>
+
+          <section id="opponent-universe-panel" class="opponent-universe-panel hidden" aria-label="Choose a crossover universe">
+            <div>
+              <strong id="opponent-universe-title">CROSSOVER UNIVERSE</strong>
+              <span id="opponent-universe-hint">Choose a different anime world for your opponent.</span>
+            </div>
+            <label class="search-control" for="opponent-universe-search">
+              <span>SEARCH WORLDS</span>
+              <input id="opponent-universe-search" type="search" placeholder="Find a universe" autocomplete="off" />
+            </label>
+            <div id="opponent-universe-grid" class="universe-grid" role="group" aria-label="Crossover universes"></div>
+          </section>
+
+          <div id="character-grid" class="character-grid" role="group" aria-label="Characters in selected universe"></div>
+          <p id="character-empty" class="selection-empty hidden">Choose a universe to see its fighters.</p>
+
+          <div class="selection-actions">
+            <button id="selection-back" type="button" class="secondary-button">Back</button>
+            <span id="selection-feedback" class="selection-feedback" aria-live="polite">Choose one of the five fighters.</span>
+            <div class="selection-action-buttons">
+              <button id="selection-next" type="button" disabled>Choose opponent</button>
+              <button id="launch-fight" type="button" class="hidden">Enter the arena</button>
+            </div>
+          </div>
+          <footer class="selection-footer">
+            <span>FIVE DISTINCT FIGHTERS PER WORLD</span>
+            <span>PORTRAITS ARE LOCAL ART PLACEHOLDERS</span>
+          </footer>
+        </div>
       </section>
 
       <section id="pause-screen" class="screen hidden">

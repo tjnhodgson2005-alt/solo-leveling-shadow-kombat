@@ -1,9 +1,10 @@
-# Solo Leveling: Shadow Kombat — Starter Prototype
+# Anime Universe Kombat — Browser Fighting Game Prototype
 
-This is the first playable foundation for the project, not the finished full game.
-It includes a Three.js arena, two original placeholder fighters, health bars, movement,
-basic light/heavy/special attacks, blocking, a simple CPU opponent, pause/restart,
-and initial Gamepad API input.
+Anime Universe Kombat is a local-first anime crossover fighting game prototype. It includes
+56 anime universes, five distinct character slots in each universe, universe-first selection,
+same-universe and crossover opponent choices, and a Three.js arena. Fighter descriptions,
+signature abilities, health bars, movement, attacks, blocking, a CPU opponent, pause/restart,
+keyboard controls, and initial Gamepad API input work without an API key or paid service.
 
 ## 1. Install the tools (Windows)
 
@@ -34,8 +35,8 @@ npm install
 npm run dev
 ```
 
-Vite will print a local address, usually `http://localhost:5173/`.
-Hold Ctrl and click that address, or copy it into Chrome or Edge.
+Vite listens on port 5000 in this project. Open the Replit preview, or visit
+`http://localhost:5000/` when running it locally.
 
 To stop the development server, click the terminal and press Ctrl+C.
 
@@ -74,13 +75,12 @@ npm run build
 
 The production files will be created in the `dist` folder.
 
-## Project direction
+## Roster and artwork
 
-The planned full game will add a real roster and character select, custom models and animation,
-story/arcade/versus/tournament/survival/training modes, boss encounters, character progression,
-save data, remappable keyboard/controller settings, audio, and polished cinematics.
+Roster data is organized in expandable JavaScript files under `src/data/`. The selection
+screens use local CSS monograms and abstract portrait placeholders; no artwork is downloaded
+or fetched from a remote service.
 
-The included fighters are original placeholders. Use only original or properly licensed
-models, animations, music, voices, and other assets in any public release. Solo Leveling is
-a copyrighted franchise; a commercial release using its characters or branding requires
-appropriate permissions.
+The arena currently represents selected characters with the existing stylized Three.js fighter
+models. More game modes, custom models and animation, audio, progression, and remappable
+keyboard/controller settings can be added later.
