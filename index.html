@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#090914" />
-    <link rel="icon" href="data:," />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>Anime Universe Kombat</title>
   </head>
   <body>
@@ -43,6 +44,7 @@
           <button class="mode-button" type="button" data-game-mode="tournament"><strong>TOURNAMENT</strong><span id="tournament-mode-summary">Eight-fighter local bracket</span></button>
         </div>
         <p class="small-note">56 universes · 280 fighter slots · local arena combat</p>
+        <p id="offline-status" class="offline-status" role="status" aria-live="polite">Offline play is prepared after an initial online production visit.</p>
         <p id="progress-summary" class="progress-summary" aria-live="polite"></p>
         <p id="save-notice" class="save-notice hidden" role="status" aria-live="polite"></p>
         <button id="reset-progress-button" class="reset-progress-button" type="button">RESET LOCAL PROGRESS</button>

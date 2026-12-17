@@ -48,6 +48,7 @@ const settingsScreen = document.querySelector('#settings-screen');
 const arenaScreen = document.querySelector('#arena-screen');
 const modeButtons = [...document.querySelectorAll('[data-game-mode]')];
 const progressSummaryElement = document.querySelector('#progress-summary');
+const offlineStatusElement = document.querySelector('#offline-status');
 const saveNoticeElement = document.querySelector('#save-notice');
 const arcadeModeSummaryElement = document.querySelector('#arcade-mode-summary');
 const storyModeSummaryElement = document.querySelector('#story-mode-summary');
@@ -112,6 +113,31 @@ const characterGrid = document.querySelector('#character-grid');
 const audioManager = createLocalAudio(progress.settings, (status) => {
   audioStatusElement.textContent = status;
 });
+
+function prepareOfflineShell() {
+  if (!offlineStatusElement) return;
+  if (!('serviceWorker' in navigator)) {
+    offlineStatusElement.textContent = 'OFFLINE CACHE UNAVAILABLE · This browser does not support service workers.';
+    return;
+  }
+  if (!import.meta.env.PROD) {
+    offlineStatusElement.textContent = 'Offline caching is enabled in the production build after an online visit.';
+    return;
+  }
+
+  offlineStatusElement.textContent = 'Preparing this browser for offline play…';
+  navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+    .then(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      if (!registration.active) throw new Error('The offline service worker did not activate.');
+      offlineStatusElement.textContent = 'OFFLINE READY · Game files are cached on this browser.';
+    })
+    .catch((error) => {
+      console.warn('Offline cache setup failed; the game remains available online.', error);
+      offlineStatusElement.textContent = 'OFFLINE SETUP FAILED · Stay online and reload to retry.';
+    });
+}
+prepareOfflineShell();
 
 const scene = new THREE.Scene();
 

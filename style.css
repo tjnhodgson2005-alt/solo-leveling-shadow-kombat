@@ -22,6 +22,7 @@ button { cursor: pointer; font: 700 14px 'Orbitron', sans-serif; letter-spacing:
 .primary-button:hover { filter: brightness(1.2); transform: translateY(-1px); }
 .secondary-button { color: #eee8ff; background: #29213e; margin-top: 12px; }
 .small-note { color: #817b96; font-size: 12px; margin-top: 24px; }
+.offline-status { color: #9b93ad; font-size: 11px; margin: 4px 0 0; min-height: 14px; }
 
 #hud { position: absolute; z-index: 3; top: 22px; left: 4%; right: 4%; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; }
 .fighter-hud { width: min(38%, 440px); }
