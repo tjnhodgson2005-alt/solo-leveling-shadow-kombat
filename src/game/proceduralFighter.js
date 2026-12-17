@@ -452,9 +452,10 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
     arms[1].elbow.rotation.x = 0;
     legs[0].hip.rotation.x = stride;
     legs[1].hip.rotation.x = -stride;
-    legs.forEach((leg) => {
+    for (let index = 0; index < legs.length; index += 1) {
+      const leg = legs[index];
       leg.knee.rotation.x = Math.max(0, Math.sin(leg.hip.rotation.x)) * (running ? 0.58 : 0.35);
-    });
+    }
     if (parts.tail) parts.tail.rotation.set(Math.sin(time * 2.2) * 0.16, Math.sin(time * 1.3) * 0.22, Math.sin(time * 1.8) * 0.1);
     if (parts.cape) parts.cape.rotation.z = Math.sin(time * (running ? 5 : 2.2)) * (running ? 0.1 : 0.035);
 

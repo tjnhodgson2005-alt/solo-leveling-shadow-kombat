@@ -125,7 +125,9 @@ class DevTools:
         })
         result = response.get("result", {})
         if response.get("exceptionDetails"):
-            raise RuntimeError(response["exceptionDetails"].get("text", "Browser evaluation failed"))
+            details = response["exceptionDetails"]
+            exception = details.get("exception", {}).get("description")
+            raise RuntimeError(exception or details.get("text", "Browser evaluation failed"))
         return result.get("value")
 
     def close(self):
@@ -336,6 +338,27 @@ class CpuDifficultyBrowserTests(unittest.TestCase):
     def test_expert_cpu(self):
         self.run_difficulty("expert")
 
+    def test_all_game_modes_open_the_complete_roster(self):
+        for mode in ("versus", "arcade", "story", "training", "tournament"):
+            self.devtools.command("Page.navigate", {"url": GAME_URL})
+            self.wait_for(f"document.readyState === 'complete' && Boolean(document.querySelector('[data-game-mode=\"{mode}\"]'))")
+            self.devtools.evaluate(
+                f"document.querySelector('[data-game-mode=\"{mode}\"]').click()"
+            )
+            self.wait_for(
+                "!document.querySelector('#universe-screen').classList.contains('hidden')"
+                " && document.querySelectorAll('#universe-grid [data-universe-id]').length === 56"
+            )
+            roster = self.devtools.evaluate("""({
+              universeCount: document.querySelectorAll('#universe-grid [data-universe-id]').length,
+              summary: document.querySelector('#universe-summary').textContent,
+              errors: window.__aukErrors,
+            })""")
+            self.assertEqual(roster["universeCount"], 56, f"{mode} should expose all universes")
+            self.assertIn("280 distinct fighter slots", roster["summary"])
+            self.assertEqual(roster["errors"], [], f"{mode} selection raised a browser error")
+        print("Game modes: Versus, Arcade, Story, Training, and Tournament loaded 56 universes / 280 slots")
+
     def test_crossover_selection_stays_available(self):
         self.devtools.command("Page.navigate", {"url": GAME_URL})
         self.wait_for("document.readyState === 'complete' && Boolean(document.querySelector('[data-game-mode=\"versus\"]'))")
@@ -374,6 +397,118 @@ class CpuDifficultyBrowserTests(unittest.TestCase):
         self.assertTrue(names[1], f"The crossover arena should load a fighter from {chosen_universe}")
         self.assertEqual(self.devtools.evaluate("window.__aukErrors"), [])
         print(f"Crossover: Dragon Ball vs {chosen_universe} entered the arena")
+
+    def test_render_quality_scaling_is_saved(self):
+        self.devtools.command("Page.navigate", {"url": GAME_URL})
+        self.wait_for("document.readyState === 'complete' && Boolean(document.querySelector('[data-game-mode=\"versus\"]'))")
+        initial_scripts = self.devtools.evaluate(
+            "performance.getEntriesByType('resource').filter(entry => new URL(entry.name).pathname.endsWith('.js')).map(entry => entry.name)"
+        )
+        self.assertFalse(
+            any("animeRoster" in script for script in initial_scripts),
+            "Roster code should not load before the player chooses a mode",
+        )
+        self.devtools.evaluate("document.querySelector('[data-game-mode=\"versus\"]').click()")
+        self.wait_for("!document.querySelector('#universe-screen').classList.contains('hidden')")
+        selection_scripts = self.devtools.evaluate(
+            "performance.getEntriesByType('resource').filter(entry => new URL(entry.name).pathname.endsWith('.js')).map(entry => entry.name)"
+        )
+        self.assertTrue(any("animeRoster" in script for script in selection_scripts))
+        self.devtools.evaluate("document.querySelector('#universe-grid [data-universe-id=\"dragon-ball\"]').click()")
+        self.wait_for("!document.querySelector('#character-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#character-grid [data-character-id=\"dragon-ball-son-goku\"]').click()")
+        self.devtools.evaluate("document.querySelector('#selection-next').click()")
+        self.wait_for("document.querySelector('#selection-step').textContent.includes('PLAYER 2')")
+        self.devtools.evaluate("document.querySelector('#character-grid [data-character-id=\"dragon-ball-vegeta\"]').click()")
+        self.devtools.evaluate("document.querySelector('#launch-fight').click()")
+        self.wait_for("!document.querySelector('#arena-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#arena-start').click()")
+        self.wait_for("!document.querySelector('#hud').classList.contains('hidden')")
+        self.dispatch_key("keyDown", "v", "KeyV", 86)
+        self.dispatch_key("keyUp", "v", "KeyV", 86)
+
+        results = []
+        for quality in ("performance", "balanced", "detail"):
+            self.devtools.evaluate(
+                f"""
+                  (() => {{
+                  const select = document.querySelector('#render-quality');
+                  select.value = {json.dumps(quality)};
+                  select.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                  window.__aukFrameAudit = {{ active: true, frames: 0, samples: [], last: null }};
+                  const sampleFrame = now => {{
+                    const audit = window.__aukFrameAudit;
+                    if (!audit.active) return;
+                    if (audit.last !== null) audit.samples.push(now - audit.last);
+                    audit.last = now;
+                    audit.frames += 1;
+                    requestAnimationFrame(sampleFrame);
+                  }};
+                  requestAnimationFrame(sampleFrame);
+                  }})()
+                """
+            )
+            time.sleep(2.25)
+            result = self.devtools.evaluate("""
+              (() => {
+              const audit = window.__aukFrameAudit;
+              audit.active = false;
+              const samples = audit.samples.slice().sort((a, b) => a - b);
+              const canvas = document.querySelector('#game canvas');
+              const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+              const debugInfo = gl && gl.getExtension('WEBGL_debug_renderer_info');
+              const renderer = gl && debugInfo
+                ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
+                : gl?.getParameter(gl.RENDERER) ?? 'unavailable';
+              const state = JSON.parse(localStorage.getItem('anime-universe-kombat.progress'));
+              return {
+                quality: document.querySelector('#render-quality').value,
+                backingWidth: canvas.width,
+                backingHeight: canvas.height,
+                clientWidth: canvas.clientWidth,
+                clientHeight: canvas.clientHeight,
+                averageFrameMs: samples.reduce((sum, value) => sum + value, 0) / Math.max(1, samples.length),
+                p95FrameMs: samples[Math.floor(samples.length * 0.95)] ?? 0,
+                fps: audit.frames / 2.25,
+                renderer,
+                savedQuality: state?.settings?.quality,
+                errors: window.__aukErrors,
+                externalResources: performance.getEntriesByType('resource')
+                  .map(entry => new URL(entry.name, location.href).origin)
+                  .filter(origin => origin !== location.origin && origin !== 'null'),
+              };
+              })()
+            """)
+            results.append(result)
+            self.assertEqual(result["quality"], quality)
+            self.assertEqual(result["savedQuality"], quality)
+            self.assertGreater(result["backingWidth"], 0)
+            self.assertGreater(result["backingHeight"], 0)
+
+        ratios = [
+            result["backingWidth"] / result["clientWidth"]
+            for result in results
+        ]
+        self.assertLess(ratios[0], ratios[1], "Performance quality should render at fewer pixels than balanced")
+        self.assertLess(ratios[1], ratios[2], "Detail quality should render at more pixels than balanced")
+        self.assertEqual(results[-1]["errors"], [])
+        self.assertEqual(results[-1]["externalResources"], [])
+        self.devtools.command("Page.navigate", {"url": GAME_URL})
+        self.wait_for("document.readyState === 'complete' && Boolean(document.querySelector('#render-quality'))")
+        self.assertEqual(
+            self.devtools.evaluate("document.querySelector('#render-quality').value"),
+            "detail",
+            "The chosen quality should survive a fresh page load",
+        )
+        print(
+            "Quality scaling: "
+            + ", ".join(
+                f"{result['quality']} {result['backingWidth']}x{result['backingHeight']} "
+                f"{result['fps']:.1f} rAF FPS, {result['p95FrameMs']:.1f} ms p95"
+                for result in results
+            )
+        )
+        print(f"WebGL renderer reported by headless Chromium: {results[-1]['renderer']}")
 
     def test_keyboard_movement_sprint_and_light_attack(self):
         self.devtools.command("Page.navigate", {"url": GAME_URL})

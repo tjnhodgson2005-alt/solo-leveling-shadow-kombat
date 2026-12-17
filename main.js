@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import './style.css';
 import './selection.css';
-import { animeUniverses, getAnimeUniverse, totalCharacterSlots } from './src/data/animeRoster.js';
 import { createFighterVisual } from './src/game/proceduralFighter.js';
 import { createCharacterPortrait } from './src/game/characterPortraits.js';
-import { calculateDamage, chooseCpuAction, getCpuDifficulty, separateFighters } from './src/game/combatRules.js';
+import { calculateDamage, chooseCpuAction, getCpuDifficulty } from './src/game/combatRules.js';
 import { storyChapters } from './src/data/storyChapters.js';
 import {
   createDefaultProgress,
@@ -36,6 +35,12 @@ const loadedProgress = loadProgress(browserStorage);
 let progress = loadedProgress.progress;
 let progressWarning = loadedProgress.warning;
 let progressReadOnly = loadedProgress.readOnly;
+let animeUniverses = [];
+let totalCharacterSlots = 0;
+let getAnimeUniverse = () => null;
+let arcadeOpponents = [];
+let rosterLoadPromise = null;
+let modeSelectionLoadPending = false;
 
 const game = document.querySelector('#game');
 const startScreen = document.querySelector('#start-screen');
@@ -185,7 +190,20 @@ function makeFighter({ name, color, accent, x, facing }) {
     comboCount: 0,
     comboDamage: 0,
     comboTimer: 0,
+    displayedComboCount: 0,
     cpuThinkTimer: 0,
+    poseState: {
+      time: 0,
+      walking: false,
+      running: false,
+      blocking: false,
+      action: null,
+      actionProgress: 0,
+      jumpHeight: 0,
+      victory: false,
+      hit: false,
+      transformed: false,
+    },
   };
   fighter.visual = createFighterVisual(root, { color: colorAsHex(color), accentColor: colorAsHex(accent) });
   return fighter;
@@ -193,6 +211,8 @@ function makeFighter({ name, color, accent, x, facing }) {
 
 const p1 = makeFighter({ name: 'PLAYER ONE', color: 0x33245f, accent: 0x9c70ff, x: -3.2, facing: Math.PI / 2 });
 const p2 = makeFighter({ name: 'PLAYER TWO', color: 0x63283b, accent: 0xff547b, x: 3.2, facing: -Math.PI / 2 });
+const cpuMovement = { dx: 0, dz: 0 };
+const gamepadInput = { x: 0, z: 0, buttons: null };
 
 const keys = new Set();
 let running = false;
@@ -207,6 +227,8 @@ let trainingLastDamage = 0;
 let trainingTotalDamage = 0;
 let trainingLastMove = '';
 let lastTime = 0;
+let lastRenderTime = 0;
+const staticRenderInterval = 1000 / 24;
 let round = 1;
 const roundWins = [0, 0];
 let roundOver = false;
@@ -780,22 +802,25 @@ function updateRoundScore() {
 }
 
 function updateCombos() {
-  for (const [fighter, element] of [[p1, combo1El], [p2, combo2El]]) {
-    const show = fighter.comboCount >= 2 && fighter.comboTimer > 0;
-    element.textContent = show ? `${fighter.comboCount} HIT · ${fighter.comboDamage} DAMAGE` : '';
-    element.classList.toggle('hidden', !show);
-    if (show && fighter.comboCount > (fighter.displayedComboCount ?? 0) && typeof element.animate === 'function') {
-      element.animate(
-        [
-          { transform: 'scale(0.84)', opacity: 0.55 },
-          { transform: 'scale(1.12)', opacity: 1 },
-          { transform: 'scale(1)', opacity: 1 },
-        ],
-        { duration: 300, easing: 'ease-out' },
-      );
-    }
-    fighter.displayedComboCount = fighter.comboCount;
+  updateComboDisplay(p1, combo1El);
+  updateComboDisplay(p2, combo2El);
+}
+
+function updateComboDisplay(fighter, element) {
+  const show = fighter.comboCount >= 2 && fighter.comboTimer > 0;
+  element.textContent = show ? `${fighter.comboCount} HIT · ${fighter.comboDamage} DAMAGE` : '';
+  element.classList.toggle('hidden', !show);
+  if (show && fighter.comboCount > fighter.displayedComboCount && typeof element.animate === 'function') {
+    element.animate(
+      [
+        { transform: 'scale(0.84)', opacity: 0.55 },
+        { transform: 'scale(1.12)', opacity: 1 },
+        { transform: 'scale(1)', opacity: 1 },
+      ],
+      { duration: 300, easing: 'ease-out' },
+    );
   }
+  fighter.displayedComboCount = fighter.comboCount;
 }
 
 function updateMeters() {
@@ -1370,15 +1395,22 @@ function resolveFighterCollision() {
     }
     return;
   }
-  const separated = separateFighters(
-    { x: p1.root.position.x, z: p1.root.position.z },
-    { x: p2.root.position.x, z: p2.root.position.z },
-    minDistance,
-  );
-  p1.root.position.x = THREE.MathUtils.clamp(separated.first.x, -7.2, 7.2);
-  p1.root.position.z = THREE.MathUtils.clamp(separated.first.z, -3.2, 3.2);
-  p2.root.position.x = THREE.MathUtils.clamp(separated.second.x, -7.2, 7.2);
-  p2.root.position.z = THREE.MathUtils.clamp(separated.second.z, -3.2, 3.2);
+  const firstX = p1.root.position.x;
+  const firstZ = p1.root.position.z;
+  const secondX = p2.root.position.x;
+  const secondZ = p2.root.position.z;
+  const dx = secondX - firstX;
+  const dz = secondZ - firstZ;
+  const distance = Math.hypot(dx, dz);
+  if (distance >= minDistance) return;
+  const safeDistance = Math.max(distance, 0.001);
+  const push = (minDistance - distance) / 2;
+  const nx = distance < 0.001 ? 1 : dx / safeDistance;
+  const nz = distance < 0.001 ? 0 : dz / safeDistance;
+  p1.root.position.x = THREE.MathUtils.clamp(firstX - nx * push, -7.2, 7.2);
+  p1.root.position.z = THREE.MathUtils.clamp(firstZ - nz * push, -3.2, 3.2);
+  p2.root.position.x = THREE.MathUtils.clamp(secondX + nx * push, -7.2, 7.2);
+  p2.root.position.z = THREE.MathUtils.clamp(secondZ + nz * push, -3.2, 3.2);
 }
 
 function updateJump(fighter, dt) {
@@ -1427,8 +1459,10 @@ function updateCpu(dt) {
     moveX = -Math.sign(dx) * Math.min(0.48, tuning.approachSpeed * 0.55);
   }
   const moveZ = Math.abs(dz) > 0.32 ? Math.sign(dz) * 0.48 : 0;
+  cpuMovement.dx = moveX;
+  cpuMovement.dz = moveZ;
 
-  if (p2.cpuThinkTimer > 0) return { dx: moveX, dz: moveZ };
+  if (p2.cpuThinkTimer > 0) return cpuMovement;
   p2.cpuThinkTimer = tuning.thinkInterval;
 
   const threatened = Boolean(
@@ -1464,17 +1498,89 @@ function updateCpu(dt) {
     toggleTransformationFor(p2);
   }
 
-  return { dx: moveX, dz: moveZ };
+  return cpuMovement;
 }
 
 function readGamepad() {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  const pad = [...pads].find(Boolean);
+  const pads = navigator.getGamepads ? navigator.getGamepads() : null;
+  if (!pads) return null;
+  let pad = null;
+  for (let index = 0; index < pads.length; index += 1) {
+    if (pads[index]) {
+      pad = pads[index];
+      break;
+    }
+  }
   if (!pad) return null;
   const dead = 0.22;
-  const x = Math.abs(pad.axes[0] || 0) > dead ? pad.axes[0] : 0;
-  const z = Math.abs(pad.axes[1] || 0) > dead ? pad.axes[1] : 0;
-  return { x, z, buttons: pad.buttons };
+  const axisX = pad.axes[0] || 0;
+  const axisZ = pad.axes[1] || 0;
+  gamepadInput.x = Math.abs(axisX) > dead ? axisX : 0;
+  gamepadInput.z = Math.abs(axisZ) > dead ? axisZ : 0;
+  gamepadInput.buttons = pad.buttons;
+  return gamepadInput;
+}
+
+function updateFighterTimers(fighter, dt) {
+  fighter.attackCooldown = Math.max(0, fighter.attackCooldown - dt);
+  fighter.specialCooldown = Math.max(0, fighter.specialCooldown - dt);
+  fighter.hitFlash = Math.max(0, fighter.hitFlash - dt);
+  fighter.evadeTimer = Math.max(0, fighter.evadeTimer - dt);
+  fighter.dodgeCooldown = Math.max(0, fighter.dodgeCooldown - dt);
+  fighter.blockTimer = Math.max(0, fighter.blockTimer - dt);
+  fighter.stunTimer = Math.max(0, fighter.stunTimer - dt);
+  fighter.comboTimer = Math.max(0, fighter.comboTimer - dt);
+  if (fighter.comboTimer <= 0) {
+    fighter.comboCount = 0;
+    fighter.comboDamage = 0;
+  }
+  if (gameMode === 'training' && fighter === p2) {
+    fighter.knockbackVelocity = 0;
+  } else if (Math.abs(fighter.knockbackVelocity) > 0.03) {
+    fighter.root.position.x = THREE.MathUtils.clamp(
+      fighter.root.position.x + fighter.knockbackVelocity * dt,
+      -7.2,
+      7.2,
+    );
+    fighter.knockbackVelocity *= Math.exp(-7 * dt);
+  } else {
+    fighter.knockbackVelocity = 0;
+  }
+  fighter.blocking = false;
+  if (fighter.currentAction && fighter.currentAction.animation !== 'victory') {
+    fighter.currentAction.timer = Math.max(0, fighter.currentAction.timer - dt);
+    fighter.attackTimer = fighter.currentAction.timer;
+    if (fighter.currentAction.timer <= 0) fighter.currentAction = null;
+  }
+  if (fighter.transformed) {
+    fighter.transformTimer -= dt;
+    if (fighter.transformTimer <= 0) {
+      fighter.transformed = false;
+      fighter.transformCooldown = fighter.profile.transformation.cooldown;
+      fighter.visual.setTransformation(false);
+      updateFighterStatus(fighter, document.querySelector(fighter === p1 ? '#status1' : '#status2'));
+      updateMeters();
+    }
+  } else {
+    fighter.transformCooldown = Math.max(0, fighter.transformCooldown - dt);
+  }
+  updateJump(fighter, dt);
+}
+
+function updateFighterPose(fighter, moving = false, running = false, blocking = false) {
+  const pose = fighter.poseState;
+  const action = fighter.currentAction;
+  pose.time = fightTime + (fighter === p2 ? 0.8 : 0);
+  pose.walking = moving;
+  pose.running = moving && running;
+  pose.blocking = blocking;
+  pose.action = action?.animation === 'victory' ? null : action?.animation ?? null;
+  pose.actionProgress = action ? 1 - action.timer / action.duration : 0;
+  pose.jumpHeight = fighter.root.position.y;
+  pose.victory = winnerFighter === fighter;
+  pose.hit = fighter.hitFlash > 0;
+  pose.transformed = fighter.transformed;
+  fighter.visual.updatePose(pose);
 }
 
 function update(dt) {
@@ -1483,51 +1589,8 @@ function update(dt) {
     return;
   }
   fightTime += dt;
-  for (const fighter of [p1, p2]) {
-    fighter.attackCooldown = Math.max(0, fighter.attackCooldown - dt);
-    fighter.specialCooldown = Math.max(0, fighter.specialCooldown - dt);
-    fighter.hitFlash = Math.max(0, fighter.hitFlash - dt);
-    fighter.evadeTimer = Math.max(0, fighter.evadeTimer - dt);
-    fighter.dodgeCooldown = Math.max(0, fighter.dodgeCooldown - dt);
-    fighter.blockTimer = Math.max(0, fighter.blockTimer - dt);
-    fighter.stunTimer = Math.max(0, fighter.stunTimer - dt);
-    fighter.comboTimer = Math.max(0, fighter.comboTimer - dt);
-    if (fighter.comboTimer <= 0) {
-      fighter.comboCount = 0;
-      fighter.comboDamage = 0;
-    }
-    if (gameMode === 'training' && fighter === p2) {
-      fighter.knockbackVelocity = 0;
-    } else if (Math.abs(fighter.knockbackVelocity) > 0.03) {
-      fighter.root.position.x = THREE.MathUtils.clamp(
-        fighter.root.position.x + fighter.knockbackVelocity * dt,
-        -7.2,
-        7.2,
-      );
-      fighter.knockbackVelocity *= Math.exp(-7 * dt);
-    } else {
-      fighter.knockbackVelocity = 0;
-    }
-    fighter.blocking = false;
-    if (fighter.currentAction && fighter.currentAction.animation !== 'victory') {
-      fighter.currentAction.timer = Math.max(0, fighter.currentAction.timer - dt);
-      fighter.attackTimer = fighter.currentAction.timer;
-      if (fighter.currentAction.timer <= 0) fighter.currentAction = null;
-    }
-    if (fighter.transformed) {
-      fighter.transformTimer -= dt;
-      if (fighter.transformTimer <= 0) {
-        fighter.transformed = false;
-        fighter.transformCooldown = fighter.profile.transformation.cooldown;
-        fighter.visual.setTransformation(false);
-        updateFighterStatus(fighter, document.querySelector(fighter === p1 ? '#status1' : '#status2'));
-        updateMeters();
-      }
-    } else {
-      fighter.transformCooldown = Math.max(0, fighter.transformCooldown - dt);
-    }
-    updateJump(fighter, dt);
-  }
+  updateFighterTimers(p1, dt);
+  updateFighterTimers(p2, dt);
   updateCombos();
 
   if (!roundOver) {
@@ -1573,9 +1636,9 @@ function update(dt) {
       p2dz = 0;
       p2.blocking = false;
     } else if (cpuMode) {
-      const cpuMovement = updateCpu(dt);
-      p2dx = cpuMovement.dx;
-      p2dz = cpuMovement.dz;
+      const cpuInput = updateCpu(dt);
+      p2dx = cpuInput.dx;
+      p2dz = cpuInput.dz;
     } else {
       p2.blocking = keys.has('3') || p2.blockTimer > 0;
       if (keys.has('1')) attack(p2, p1, 'light');
@@ -1591,33 +1654,11 @@ function update(dt) {
     const moving2 = moveFighter(p2, p2dx, p2dz, dt, runP2);
     resolveFighterCollision();
     setFacing();
-    for (const [fighter, moving] of [[p1, moving1], [p2, moving2]]) {
-      const action = fighter.currentAction;
-      fighter.visual.updatePose({
-        time: fightTime + (fighter === p2 ? 0.8 : 0),
-        walking: moving,
-        running: moving && (fighter === p1 ? runP1 : runP2),
-        blocking: fighter.blocking,
-        action: action?.animation === 'victory' ? null : action?.animation,
-        actionProgress: action ? 1 - action.timer / action.duration : 0,
-        jumpHeight: fighter.root.position.y,
-        victory: winnerFighter === fighter,
-        hit: fighter.hitFlash > 0,
-        transformed: fighter.transformed,
-      });
-    }
+    updateFighterPose(p1, moving1, runP1, p1.blocking);
+    updateFighterPose(p2, moving2, runP2, p2.blocking);
   } else {
-    for (const fighter of [p1, p2]) {
-      fighter.visual.updatePose({
-        time: fightTime + (fighter === p2 ? 0.8 : 0),
-        action: fighter.currentAction?.animation === 'victory' ? null : fighter.currentAction?.animation,
-        actionProgress: fighter.currentAction ? 1 - fighter.currentAction.timer / fighter.currentAction.duration : 0,
-        jumpHeight: fighter.root.position.y,
-        victory: winnerFighter === fighter,
-        hit: fighter.hitFlash > 0,
-        transformed: fighter.transformed,
-      });
-    }
+    updateFighterPose(p1);
+    updateFighterPose(p2);
   }
 
   if (roundOver && !gameOver) {
@@ -1655,6 +1696,8 @@ function animate(time) {
     messageTimer -= dt;
     if (messageTimer <= 0) message.classList.remove('show');
   }
+  if (!(running && !paused) && time - lastRenderTime < staticRenderInterval) return;
+  lastRenderTime = time;
   renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
@@ -1718,7 +1761,6 @@ function begin() {
   launchArena(selection.playerOne, selection.playerTwo, 'versus');
 }
 
-const arcadeOpponents = animeUniverses.flatMap((universe) => universe.characters);
 const ARCADE_WAVE_COUNT = 5;
 
 function modeDifficultyForWave(wave) {
@@ -1760,8 +1802,33 @@ function describeTournamentBracket(bracket) {
   }).join('\n\n');
 }
 
-function startSelectedMode(mode) {
-  if (!['versus', 'arcade', 'story', 'training', 'tournament'].includes(mode)) return;
+async function loadAnimeRoster() {
+  if (animeUniverses.length > 0) return true;
+  if (!rosterLoadPromise) {
+    rosterLoadPromise = import('./src/data/animeRoster.js')
+      .then((roster) => {
+        animeUniverses = roster.animeUniverses;
+        totalCharacterSlots = roster.totalCharacterSlots;
+        getAnimeUniverse = roster.getAnimeUniverse;
+        arcadeOpponents = animeUniverses.flatMap((universe) => universe.characters);
+        return true;
+      })
+      .catch((error) => {
+        console.error('The local anime roster could not be loaded.', error);
+        rosterLoadPromise = null;
+        showToast('LOCAL ANIME ROSTER FAILED TO LOAD');
+        return false;
+      });
+  }
+  return rosterLoadPromise;
+}
+
+async function startSelectedMode(mode) {
+  if (!['versus', 'arcade', 'story', 'training', 'tournament'].includes(mode) || modeSelectionLoadPending) return;
+  modeSelectionLoadPending = true;
+  const rosterReady = await loadAnimeRoster();
+  modeSelectionLoadPending = false;
+  if (!rosterReady) return;
   gameMode = mode;
   cpuDifficulty = progress.settings.cpuDifficulty;
   cpuDifficultySelect.value = cpuDifficulty;
