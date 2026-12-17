@@ -78,9 +78,11 @@ class OfflineLaunchBrowserTests(unittest.TestCase):
 
     @classmethod
     def stop_browser(cls):
+        closed_cleanly = False
         if getattr(cls, "browser_devtools", None):
             try:
                 cls.browser_devtools.command("Browser.close")
+                closed_cleanly = True
             except (ConnectionError, OSError, RuntimeError):
                 pass
             try:
@@ -96,18 +98,24 @@ class OfflineLaunchBrowserTests(unittest.TestCase):
             cls.devtools = None
         browser = getattr(cls, "browser", None)
         if browser:
-            try:
-                os.killpg(browser.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                browser.wait(timeout=5)
-            except subprocess.TimeoutExpired:
+            if closed_cleanly:
                 try:
-                    os.killpg(browser.pid, signal.SIGKILL)
+                    browser.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    closed_cleanly = False
+            if not closed_cleanly:
+                try:
+                    os.killpg(browser.pid, signal.SIGTERM)
                 except ProcessLookupError:
                     pass
-                browser.wait(timeout=5)
+                try:
+                    browser.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(browser.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    browser.wait(timeout=5)
             cls.browser = None
 
     @classmethod
@@ -185,8 +193,6 @@ class OfflineLaunchBrowserTests(unittest.TestCase):
         time.sleep(1)
         self.stop_browser()
         time.sleep(1)
-        storage_dir = os.path.join(self.profile_dir.name, "Default", "Local Storage", "leveldb")
-        print(f"Persisted Chromium local-storage files: {os.listdir(storage_dir) if os.path.isdir(storage_dir) else 'missing'}")
         self.start_browser()
         self.devtools.command("Network.enable")
         self.devtools.command("Network.emulateNetworkConditions", {
@@ -206,10 +212,11 @@ class OfflineLaunchBrowserTests(unittest.TestCase):
           valueAtDocumentStart: window.__offlineAuditSaveAtStart,
           keys: Object.keys(localStorage),
         })""")
-        print(
-            f"Offline profile origin: {offline_storage['origin']} (was {origin_before_restart}); "
-            f"local keys after restart: {offline_storage['keys']}; "
-            f"saved value was present at document start: {bool(offline_storage['valueAtDocumentStart'])}"
+        self.assertEqual(offline_storage["origin"], origin_before_restart)
+        self.assertEqual(
+            offline_storage["valueAtDocumentStart"],
+            saved_before_restart,
+            "The saved game state must survive the browser process restart",
         )
         self.assertEqual(
             offline_storage["value"],
