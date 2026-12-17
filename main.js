@@ -215,6 +215,9 @@ let toastTimer = 0;
 let messageTimer = 0;
 let fightTime = 0;
 let cinematicTimer = 0;
+let hitStopTimer = 0;
+let impactShakeTimer = 0;
+let impactShakeStrength = 0;
 let winnerFighter = null;
 const attackEffects = [];
 let gamepadJumpWasPressed = false;
@@ -781,6 +784,17 @@ function updateCombos() {
     const show = fighter.comboCount >= 2 && fighter.comboTimer > 0;
     element.textContent = show ? `${fighter.comboCount} HIT · ${fighter.comboDamage} DAMAGE` : '';
     element.classList.toggle('hidden', !show);
+    if (show && fighter.comboCount > (fighter.displayedComboCount ?? 0) && typeof element.animate === 'function') {
+      element.animate(
+        [
+          { transform: 'scale(0.84)', opacity: 0.55 },
+          { transform: 'scale(1.12)', opacity: 1 },
+          { transform: 'scale(1)', opacity: 1 },
+        ],
+        { duration: 300, easing: 'ease-out' },
+      );
+    }
+    fighter.displayedComboCount = fighter.comboCount;
   }
 }
 
@@ -835,6 +849,9 @@ function resetRound() {
   roundTransitionTimer = 0;
   winnerFighter = null;
   cinematicTimer = 0;
+  hitStopTimer = 0;
+  impactShakeTimer = 0;
+  impactShakeStrength = 0;
   fightTime = 0;
   p1.health = p2.health = 100;
   p1.meter = p2.meter = 25;
@@ -926,26 +943,52 @@ function createAttackEffect(attacker, defender, move, isUltimate) {
     }
   } else {
     group.position.copy(midpoint);
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(isUltimate ? 0.24 : 0.11, isUltimate ? 0.3 : 0.16, Math.max(length, 0.7), 9, 1, true),
-      effectMaterial,
-    );
-    beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-    group.add(beam);
-    const impact = new THREE.Mesh(new THREE.SphereGeometry(isUltimate ? 0.56 : 0.3, 10, 8), effectMaterial);
-    impact.position.copy(end).sub(midpoint);
-    group.add(impact);
     if (style === 'dragon') {
+      const sideways = new THREE.Vector3(-direction.z, 0, direction.x).normalize();
+      const points = Array.from({ length: 15 }, (_, index) => {
+        const progress = index / 14;
+        const point = start.clone().lerp(end, progress).sub(midpoint);
+        point.y += Math.sin(progress * Math.PI * 2) * 0.24;
+        point.addScaledVector(sideways, Math.sin(progress * Math.PI * 3) * 0.2);
+        return point;
+      });
+      const dragonTrail = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 40, isUltimate ? 0.2 : 0.13, 6, false),
+        effectMaterial,
+      );
+      group.add(dragonTrail);
+      const impact = new THREE.Mesh(new THREE.SphereGeometry(isUltimate ? 0.56 : 0.3, 10, 8), effectMaterial);
+      impact.position.copy(end).sub(midpoint);
+      group.add(impact);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.045, 6, 20), effectMaterial);
       ring.position.copy(impact.position);
       ring.rotation.x = Math.PI / 2;
       group.add(ring);
-    }
-    if (style === 'spiral') {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 5, 18), effectMaterial);
-      ring.position.copy(impact.position);
-      ring.rotation.y = Math.PI / 2;
-      group.add(ring);
+    } else {
+      const unitDirection = direction.clone().normalize();
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(isUltimate ? 0.24 : 0.11, isUltimate ? 0.3 : 0.16, Math.max(length, 0.7), 9, 1, true),
+        effectMaterial,
+      );
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), unitDirection);
+      group.add(beam);
+      const impact = new THREE.Mesh(new THREE.SphereGeometry(isUltimate ? 0.56 : 0.3, 10, 8), effectMaterial);
+      impact.position.copy(end).sub(midpoint);
+      group.add(impact);
+      if (style === 'spiral') {
+        const ringRotation = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 0, 1),
+          unitDirection,
+        );
+        for (let index = 0; index < 4; index += 1) {
+          const progress = (index + 1) / 5;
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25 + progress * 0.12, 0.035, 5, 18), effectMaterial);
+          ring.position.copy(unitDirection).multiplyScalar((progress - 0.5) * length);
+          ring.quaternion.copy(ringRotation);
+          ring.rotateZ(progress * Math.PI * 1.8);
+          group.add(ring);
+        }
+      }
     }
   }
 
@@ -1196,7 +1239,7 @@ function startDodge(fighter, opponent, direction = { x: 0, z: 0 }) {
 }
 
 function attack(attacker, defender, type) {
-  if (!running || paused || roundOver || attacker.attackCooldown > 0) return;
+  if (!running || paused || roundOver || hitStopTimer > 0 || attacker.attackCooldown > 0) return;
   const move = attacker.profile?.moves[type] ?? genericMoves[type];
   if (!move) return;
   if (type === 'special' && attacker.specialCooldown > 0) return;
@@ -1249,9 +1292,10 @@ function attack(attacker, defender, type) {
     }
     defender.hitFlash = 0.16;
     if (!blocked) {
-      defender.stunTimer = Math.max(defender.stunTimer, 0.22);
-      setAction(defender, 'hit', 0.22);
-      defender.knockbackVelocity += direction * (isSpecial || isUltimate ? 1.45 : 0.95);
+      defender.stunTimer = Math.max(defender.stunTimer, isUltimate ? 0.3 : isSpecial ? 0.27 : 0.22);
+      setAction(defender, 'hit', defender.stunTimer);
+      const knockback = isUltimate ? 2.15 : isSpecial ? 1.5 : type === 'heavy' ? 1.25 : 0.9;
+      defender.knockbackVelocity += direction * knockback;
       attacker.comboCount = attacker.comboTimer > 0 ? attacker.comboCount + 1 : 1;
       attacker.comboDamage += actualDamage;
       attacker.comboTimer = 1.45;
@@ -1261,6 +1305,9 @@ function attack(attacker, defender, type) {
       attacker.comboTimer = 0;
       defender.knockbackVelocity += direction * 0.3;
     }
+    hitStopTimer = Math.max(hitStopTimer, blocked ? 0.022 : isUltimate ? 0.085 : isSpecial ? 0.06 : type === 'heavy' ? 0.048 : 0.034);
+    impactShakeTimer = 0.18;
+    impactShakeStrength = Math.max(impactShakeStrength, isUltimate ? 0.19 : isSpecial ? 0.12 : type === 'heavy' ? 0.085 : 0.045);
     defender.meter = Math.min(100, defender.meter + Math.max(5, actualDamage * 0.48));
     attacker.meter = Math.min(100, attacker.meter + 7);
     updateHealth();
@@ -1288,12 +1335,12 @@ function toggleTransformationFor(fighter) {
   toggleTransformation(fighter, document.querySelector(fighter === p1 ? '#status1' : '#status2'));
 }
 
-function moveFighter(fighter, dx, dz, dt) {
+function moveFighter(fighter, dx, dz, dt, running = false) {
   if (roundOver || fighter.stunTimer > 0) return false;
   const transformSpeed = fighter.transformed ? fighter.profile.transformation.speedBoost : 1;
   const speedStat = (fighter.profile?.stats?.speed ?? 75) / 75;
   const recoverySpeed = fighter.attackTimer > 0 ? 0.42 : 1;
-  const speed = (fighter.blocking ? 1.7 : 4.2) * transformSpeed * speedStat * recoverySpeed;
+  const speed = (fighter.blocking ? 1.7 : running ? 6.1 : 4.2) * transformSpeed * speedStat * recoverySpeed;
   const magnitude = Math.hypot(dx, dz);
   if (magnitude > 1) {
     dx /= magnitude;
@@ -1304,7 +1351,7 @@ function moveFighter(fighter, dx, dz, dt) {
   fighter.root.position.x = THREE.MathUtils.clamp(fighter.root.position.x, -7.2, 7.2);
   fighter.root.position.z = THREE.MathUtils.clamp(fighter.root.position.z, -3.2, 3.2);
   const moving = Math.abs(dx) + Math.abs(dz) > 0.02;
-  if (moving) fighter.walkPhase += dt * 10;
+  if (moving) fighter.walkPhase += dt * (running ? 16 : 10);
   return moving;
 }
 
@@ -1371,8 +1418,14 @@ function updateCpu(dt) {
     tuning.preferredRange,
     (profile?.stats?.range ?? 70) > 84 ? moves.special.range * 0.62 : 0,
   );
-  let moveX = gap > desiredRange + 0.24 ? Math.sign(dx) * 0.82 : 0;
-  if ((profile?.stats?.range ?? 70) > 84 && gap < desiredRange - 0.5) moveX = -Math.sign(dx) * 0.42;
+  const rangedSpecialReady = (profile?.stats?.range ?? 70) > 84 && p2.specialCooldown <= 0;
+  const approachRange = rangedSpecialReady
+    ? desiredRange
+    : Math.min(desiredRange, Math.max(0.9, moves.light.range - 0.5));
+  let moveX = gap > approachRange + 0.24 ? Math.sign(dx) * tuning.approachSpeed : 0;
+  if (rangedSpecialReady && gap < desiredRange - 0.5) {
+    moveX = -Math.sign(dx) * Math.min(0.48, tuning.approachSpeed * 0.55);
+  }
   const moveZ = Math.abs(dz) > 0.32 ? Math.sign(dz) * 0.48 : 0;
 
   if (p2.cpuThinkTimer > 0) return { dx: moveX, dz: moveZ };
@@ -1425,6 +1478,10 @@ function readGamepad() {
 }
 
 function update(dt) {
+  if (hitStopTimer > 0) {
+    hitStopTimer = Math.max(0, hitStopTimer - dt);
+    return;
+  }
   fightTime += dt;
   for (const fighter of [p1, p2]) {
     fighter.attackCooldown = Math.max(0, fighter.attackCooldown - dt);
@@ -1526,8 +1583,12 @@ function update(dt) {
       if (keys.has('4')) attack(p2, p1, 'special');
     }
 
-    const moving1 = moveFighter(p1, p1dx, p1dz, dt);
-    const moving2 = moveFighter(p2, p2dx, p2dz, dt);
+    const runP1 = keys.has('shiftleft') && (Math.abs(p1dx) + Math.abs(p1dz) > 0);
+    const distanceForRun = Math.hypot(p1.root.position.x - p2.root.position.x, p1.root.position.z - p2.root.position.z);
+    const runP2 = (keys.has('shiftright') || (cpuMode && distanceForRun > 4.4))
+      && (Math.abs(p2dx) + Math.abs(p2dz) > 0);
+    const moving1 = moveFighter(p1, p1dx, p1dz, dt, runP1);
+    const moving2 = moveFighter(p2, p2dx, p2dz, dt, runP2);
     resolveFighterCollision();
     setFacing();
     for (const [fighter, moving] of [[p1, moving1], [p2, moving2]]) {
@@ -1535,6 +1596,7 @@ function update(dt) {
       fighter.visual.updatePose({
         time: fightTime + (fighter === p2 ? 0.8 : 0),
         walking: moving,
+        running: moving && (fighter === p1 ? runP1 : runP2),
         blocking: fighter.blocking,
         action: action?.animation === 'victory' ? null : action?.animation,
         actionProgress: action ? 1 - action.timer / action.duration : 0,
@@ -1568,10 +1630,16 @@ function update(dt) {
 
   updateAttackEffects(dt);
   cinematicTimer = Math.max(0, cinematicTimer - dt);
+  impactShakeTimer = Math.max(0, impactShakeTimer - dt);
+  if (impactShakeTimer <= 0) impactShakeStrength = 0;
   const midX = (p1.root.position.x + p2.root.position.x) / 2;
   const separation = Math.abs(p1.root.position.x - p2.root.position.x);
   const zoom = cinematicTimer > 0 ? 10.6 : 13.5 + separation * 0.28;
-  const shake = cinematicTimer > 0 ? Math.sin(fightTime * 48) * 0.045 : 0;
+  const cinematicShake = cinematicTimer > 0 ? Math.sin(fightTime * 48) * 0.045 : 0;
+  const hitShake = impactShakeTimer > 0
+    ? Math.sin(fightTime * 78) * impactShakeStrength * (impactShakeTimer / 0.18)
+    : 0;
+  const shake = cinematicShake + hitShake;
   camera.position.x += (midX * 0.32 + shake - camera.position.x) * Math.min(1, dt * (cinematicTimer > 0 ? 5 : 2.8));
   camera.position.z += (zoom - camera.position.z) * Math.min(1, dt * (cinematicTimer > 0 ? 5 : 2.0));
   camera.position.y += ((cinematicTimer > 0 ? 6.6 : 7.2) - camera.position.y) * Math.min(1, dt * 2.0);
@@ -2111,6 +2179,7 @@ addEventListener('keydown', (event) => {
   }
   if (running && ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
   keys.add(key);
+  if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') keys.add(event.code.toLowerCase());
   if (running && !paused && !event.repeat) {
     if (key === ' ') p1.jumpQueued = true;
     if (key === '0' && !cpuMode) p2.jumpQueued = true;
@@ -2147,7 +2216,10 @@ addEventListener('keydown', (event) => {
     showToast(cpuMode ? 'CPU OPPONENT' : 'LOCAL PLAYER 2');
   }
 });
-addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
+addEventListener('keyup', (event) => {
+  keys.delete(event.key.toLowerCase());
+  keys.delete(event.code.toLowerCase());
+});
 addEventListener('blur', () => keys.clear());
 
 addEventListener('resize', () => {

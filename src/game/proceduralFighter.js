@@ -3,8 +3,16 @@ import * as THREE from 'three';
 const sharedGeometries = new Map();
 const sphereGeometry = new THREE.SphereGeometry(1, 14, 10);
 const material = (color, options = {}) => {
-  const { roughness: _roughness, metalness: _metalness, ...lambertOptions } = options;
-  return new THREE.MeshLambertMaterial({ color, ...lambertOptions });
+  const { roughness = 0.72, metalness = 0, specular, ...surfaceOptions } = options;
+  if (metalness > 0 || roughness < 0.5) {
+    return new THREE.MeshPhongMaterial({
+      color,
+      shininess: metalness > 0 ? 18 + metalness * 110 : 8 + (1 - roughness) * 44,
+      specular: specular ?? (metalness > 0 ? '#777582' : '#45414a'),
+      ...surfaceOptions,
+    });
+  }
+  return new THREE.MeshLambertMaterial({ color, ...surfaceOptions });
 };
 
 function getCapsule(radius, length) {
@@ -28,6 +36,14 @@ function getCone(radius, height) {
   return sharedGeometries.get(key);
 }
 
+function getTorus(radius, tube, radialSegments = 6, tubularSegments = 18) {
+  const key = `torus-${radius}-${tube}-${radialSegments}-${tubularSegments}`;
+  if (!sharedGeometries.has(key)) {
+    sharedGeometries.set(key, new THREE.TorusGeometry(radius, tube, radialSegments, tubularSegments));
+  }
+  return sharedGeometries.get(key);
+}
+
 function addMesh(parent, geometry, mat, position, scale = [1, 1, 1], rotation = [0, 0, 0]) {
   const mesh = new THREE.Mesh(geometry, mat);
   mesh.position.set(...position);
@@ -41,6 +57,10 @@ function addMesh(parent, geometry, mat, position, scale = [1, 1, 1], rotation = 
 
 function addSphere(parent, mat, position, scale) {
   return addMesh(parent, sphereGeometry, mat, position, scale);
+}
+
+function addBand(parent, mat, position, radius = 0.16, scale = 1) {
+  return addMesh(parent, getTorus(radius, 0.032, 5, 16), mat, position, [scale, scale, scale], [Math.PI / 2, 0, 0]);
 }
 
 function makeHairSpikes(parent, hairMat, style) {
@@ -144,48 +164,74 @@ function createPlaceholderDetails({ profile, bodyRig, materials, parts }) {
   }
 }
 
-function createDragonBallDetails({ profile, bodyRig, modelRoot, materials, parts }) {
+function createDragonBallDetails({ profile, bodyRig, modelRoot, materials, parts, arms, legs }) {
   const type = profile.portrait;
-  const { trimMat, armorMat, skinMat, hairMat } = materials;
+  const { trimMat, armorMat, skinMat, hairMat, underlayerMat, sashMat, muscleMat } = materials;
 
   if (type === 'goku') {
-    const chestMark = addMesh(bodyRig, getBox(), trimMat, [0.22, 0.02, 0.34], [0.17, 0.25, 0.055]);
-    chestMark.rotation.z = -0.08;
-    addMesh(bodyRig, getBox(), materials.underlayerMat, [0, 0.35, 0.34], [0.43, 0.1, 0.06]);
+    addMesh(bodyRig, getBox(), underlayerMat, [0, 0.34, 0.32], [0.36, 0.1, 0.08], [0, 0, 0.08]);
+    addMesh(bodyRig, getBox(), underlayerMat, [-0.24, 0.02, 0.315], [0.08, 0.34, 0.05], [0, 0, 0.18]);
+    addMesh(bodyRig, getBox(), underlayerMat, [0, -0.39, 0.27], [0.8, 0.1, 0.06]);
+    addMesh(bodyRig, getBox(), trimMat, [0.2, -0.39, 0.305], [0.16, 0.1, 0.045]);
+    addSphere(bodyRig, trimMat, [-0.23, 0.03, 0.355], [0.09, 0.105, 0.03]);
+    addSphere(bodyRig, underlayerMat, [-0.23, 0.03, 0.385], [0.047, 0.057, 0.018]);
+    for (const arm of arms) addBand(arm.elbow, underlayerMat, [0, -0.39, 0.02], 0.15, 1.08);
+    for (const leg of legs) addBand(leg.knee, trimMat, [0, -0.39, 0.02], 0.18, 1.06);
   }
 
   if (type === 'vegeta') {
     addMesh(bodyRig, getBox(), armorMat, [0, 0.08, 0.32], [0.78, 0.62, 0.14]);
-    addMesh(bodyRig, getBox(), trimMat, [0, -0.28, 0.405], [0.55, 0.07, 0.035]);
+    addMesh(bodyRig, getBox(), trimMat, [0, 0.37, 0.29], [0.44, 0.1, 0.1]);
+    addMesh(bodyRig, getBox(), trimMat, [0, -0.22, 0.405], [0.52, 0.055, 0.035]);
+    for (const y of [-0.03, -0.13, -0.23]) {
+      addMesh(bodyRig, getBox(), armorMat, [0, y, 0.34], [0.38, 0.035, 0.065]);
+    }
     for (const side of [-1, 1]) {
       addSphere(bodyRig, armorMat, [side * 0.49, 0.29, 0], [0.25, 0.19, 0.27]);
       addSphere(bodyRig, trimMat, [side * 0.49, 0.19, 0], [0.25, 0.045, 0.27]);
     }
+    for (const arm of arms) addBand(arm.elbow, armorMat, [0, -0.39, 0.02], 0.15, 1.08);
+    for (const leg of legs) addBand(leg.knee, trimMat, [0, -0.39, 0.02], 0.18, 1.06);
   }
 
   if (type === 'gohan') {
     addMesh(bodyRig, getBox(), materials.sashMat, [0, -0.38, 0], [0.77, 0.12, 0.52]);
     addMesh(bodyRig, getBox(), materials.sashMat, [0.22, -0.48, 0.28], [0.12, 0.4, 0.05], [0, 0, -0.28]);
+    addMesh(bodyRig, getBox(), underlayerMat, [0, 0.34, 0.28], [0.48, 0.1, 0.07], [0, 0, 0.07]);
+    addSphere(bodyRig, trimMat, [0.22, 0.04, 0.34], [0.095, 0.11, 0.035]);
+    for (const arm of arms) addBand(arm.elbow, sashMat, [0, -0.39, 0.02], 0.15, 1.08);
+    for (const leg of legs) addBand(leg.knee, trimMat, [0, -0.39, 0.02], 0.18, 1.06);
   }
 
   if (type === 'piccolo') {
     const cape = addMesh(bodyRig, getCone(0.68, 1.1), armorMat, [0, 0.04, -0.28], [1, 1, 0.32], [Math.PI, 0, 0]);
     cape.castShadow = false;
-    addSphere(parts.headGroup, armorMat, [0, 0.22, -0.02], [0.38, 0.19, 0.34]);
-    addMesh(parts.headGroup, getBox(), trimMat, [0, 0.18, 0.23], [0.54, 0.065, 0.3]);
+    parts.cape = cape;
+    addSphere(parts.headGroup, armorMat, [0, 0.22, -0.02], [0.4, 0.2, 0.35]);
+    addMesh(parts.headGroup, getBox(), trimMat, [0, 0.18, 0.23], [0.56, 0.055, 0.29]);
+    addMesh(bodyRig, getBox(), trimMat, [0, 0.34, -0.3], [0.18, 0.18, 0.09]);
+    addSphere(bodyRig, trimMat, [0, 0.34, -0.23], [0.09, 0.09, 0.07]);
+    addMesh(bodyRig, getBox(), sashMat, [0, -0.4, 0], [0.8, 0.14, 0.54]);
     for (const side of [-1, 1]) {
       addMesh(parts.headGroup, getCone(0.07, 0.48), skinMat, [side * 0.08, 0.46, 0.12], [1, 1, 1], [0, 0, side * -0.08]);
       addMesh(parts.headGroup, getCone(0.12, 0.24), skinMat, [side * 0.34, -0.02, 0], [1.1, 0.6, 0.6], [0, 0, side * Math.PI / 2]);
       addSphere(bodyRig, materials.muscleMat, [side * 0.54, 0.22, 0.02], [0.15, 0.24, 0.2]);
     }
+    for (const arm of arms) addBand(arm.elbow, muscleMat, [0, -0.39, 0.02], 0.15, 1.1);
+    for (const leg of legs) addBand(leg.knee, trimMat, [0, -0.39, 0.02], 0.18, 1.08);
   }
 
   if (type === 'frieza') {
     addSphere(parts.headGroup, trimMat, [0, 0.19, -0.04], [0.34, 0.22, 0.32]);
+    addMesh(parts.headGroup, getBox(), armorMat, [0, -0.08, 0.255], [0.32, 0.055, 0.07]);
     for (const side of [-1, 1]) {
       addMesh(parts.headGroup, getCone(0.12, 0.42), armorMat, [side * 0.3, 0.08, -0.03], [1, 1, 0.75], [0, 0, side * -0.45]);
       addSphere(bodyRig, trimMat, [side * 0.46, 0.28, 0], [0.21, 0.18, 0.24]);
+      addMesh(bodyRig, getBox(), armorMat, [side * 0.2, 0.28, 0.23], [0.08, 0.34, 0.06], [0, 0, side * -0.12]);
     }
+    addSphere(bodyRig, trimMat, [0, 0.1, 0.34], [0.17, 0.23, 0.05]);
+    for (const arm of arms) addBand(arm.elbow, trimMat, [0, -0.39, 0.02], 0.15, 1.06);
+    for (const leg of legs) addBand(leg.knee, trimMat, [0, -0.39, 0.02], 0.18, 1.03);
     const tail = new THREE.Group();
     tail.position.set(0, -0.42, -0.24);
     bodyRig.add(tail);
@@ -201,12 +247,20 @@ function createDragonBallDetails({ profile, bodyRig, modelRoot, materials, parts
   }
 }
 
-function addFace(headGroup, skinMat, darkMat, eyeMat, pupilMat, headScale) {
+function addFace(headGroup, skinMat, darkMat, eyeMat, pupilMat, headScale, portrait = 'placeholder') {
   addSphere(headGroup, skinMat, [0, 0, 0], [0.31 * headScale, 0.35 * headScale, 0.3 * headScale]);
+  if (portrait !== 'piccolo' && portrait !== 'frieza') {
+    for (const side of [-1, 1]) {
+      addSphere(headGroup, skinMat, [side * 0.3 * headScale, -0.015, 0], [0.075, 0.105, 0.085]);
+    }
+  }
   for (const side of [-1, 1]) {
     addSphere(headGroup, eyeMat, [side * 0.115 * headScale, 0.015, 0.255 * headScale], [0.07, 0.038, 0.035]);
     addSphere(headGroup, pupilMat, [side * 0.115 * headScale, 0.015, 0.285 * headScale], [0.025, 0.031, 0.016]);
+    const browRotation = portrait === 'vegeta' ? side * -0.32 : portrait === 'frieza' ? side * 0.12 : side * 0.08;
+    addMesh(headGroup, getBox(), darkMat, [side * 0.115 * headScale, 0.09 * headScale, 0.267 * headScale], [0.14 * headScale, 0.026, 0.035], [0, 0, browRotation]);
   }
+  addSphere(headGroup, skinMat, [0, -0.035 * headScale, 0.285 * headScale], [0.052 * headScale, 0.075 * headScale, 0.05 * headScale]);
   addMesh(headGroup, getBox(), darkMat, [0, -0.12 * headScale, 0.26 * headScale], [0.12, 0.025, 0.025]);
 }
 
@@ -237,6 +291,7 @@ function makeLeg(modelRoot, side, upperMat, lowerMat, bootMat) {
 }
 
 export function createFighterVisual(root, { profile = null, color = '#66517e', accentColor = '#ad7aff' } = {}) {
+  const detailedDragonBallFighter = ['goku', 'vegeta', 'gohan', 'piccolo', 'frieza'].includes(profile?.portrait);
   const palette = profile?.palette ?? {
     skin: '#d6ae97',
     hair: '#201d2b',
@@ -254,14 +309,14 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
     outfitMat: material(palette.outfit),
     underlayerMat: material(palette.underlayer ?? palette.outfit),
     bootMat: material(palette.boots ?? palette.outfit),
-    trimMat: material(palette.trim ?? accentColor, { metalness: 0.16 }),
-    armorMat: material(palette.armor ?? palette.outfit, { metalness: 0.12 }),
+    trimMat: material(palette.trim ?? accentColor, detailedDragonBallFighter ? { metalness: 0.16 } : {}),
+    armorMat: material(palette.armor ?? palette.outfit, detailedDragonBallFighter ? { metalness: 0.12 } : {}),
     auraMat: new THREE.MeshBasicMaterial({ color: palette.aura ?? accentColor, transparent: true, opacity: 0.35 }),
     muscleMat: material(palette.muscle ?? palette.skin),
     sashMat: material(palette.sash ?? '#b84351'),
     darkMat: material('#201d27'),
-    eyeMat: material('#f5f0e8', { roughness: 0.45 }),
-    pupilMat: material('#20202a', { roughness: 0.4 }),
+    eyeMat: material('#f5f0e8', detailedDragonBallFighter ? { roughness: 0.45 } : {}),
+    pupilMat: material('#20202a', detailedDragonBallFighter ? { roughness: 0.4 } : {}),
   };
   const modelRoot = new THREE.Group();
   modelRoot.scale.set(model.width, model.height, model.width);
@@ -277,7 +332,7 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.88, 0);
   bodyRig.add(headGroup);
-  addFace(headGroup, mats.skinMat, mats.darkMat, mats.eyeMat, mats.pupilMat, model.head ?? 1);
+  addFace(headGroup, mats.skinMat, mats.darkMat, mats.eyeMat, mats.pupilMat, model.head ?? 1, profile?.portrait);
 
   const arms = [-1, 1].map((side) => makeArm(
     bodyRig,
@@ -290,7 +345,7 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
 
   const parts = { headGroup, tail: null, cape: null };
   if (profile?.portrait && profile.portrait !== 'placeholder') {
-    createDragonBallDetails({ profile, bodyRig, modelRoot, materials: mats, parts });
+    createDragonBallDetails({ profile, bodyRig, modelRoot, materials: mats, parts, arms, legs });
   } else if (profile) {
     createPlaceholderDetails({ profile, bodyRig, materials: mats, parts });
   } else {
@@ -331,6 +386,7 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
   const base = {
     hair: palette.hair,
     skin: palette.skin,
+    trim: palette.trim ?? accentColor,
     aura: palette.aura ?? accentColor,
     armor: palette.armor ?? palette.outfit,
     underlayer: palette.underlayer ?? palette.outfit,
@@ -343,6 +399,9 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
     mats.hairMat.color.set(transformed ? transformation.hairColor ?? base.hair : base.hair);
     mats.skinMat.color.set(transformed ? transformation.skinColor ?? base.skin : base.skin);
     mats.pupilMat.color.set(transformed ? transformation.eyeColor ?? '#20202a' : '#20202a');
+    mats.trimMat.color.set(transformed && profile?.portrait === 'frieza'
+      ? transformation.armorColor ?? transformation.hairColor ?? base.trim
+      : base.trim);
     mats.auraMat.color.set(transformed ? transformation.auraColor ?? base.aura : base.aura);
     auraWing.material.color.set(transformed ? transformation.auraColor ?? base.aura : base.aura);
     mats.auraMat.opacity = transformed ? 0.72 : 0.35;
@@ -351,6 +410,7 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
   function updatePose({
     time = 0,
     walking = false,
+    running = false,
     blocking = false,
     action = null,
     actionProgress = 0,
@@ -359,21 +419,84 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
     hit = false,
     transformed: isTransformed = transformed,
   } = {}) {
-    const animation = profile?.animation ?? { bounce: 0.03, walkRate: 1, walkReach: 0.62, punchLean: 0.2, blockCrouch: 0.1, jumpTuck: 0.35 };
-    const phase = time * animation.walkRate;
-    const stride = walking ? Math.sin(phase * 8) * animation.walkReach : 0;
-    const bob = walking ? Math.abs(Math.sin(phase * 8)) * 0.035 : Math.sin(time * 3.2) * animation.bounce;
+    const animation = profile?.animation ?? {
+      bounce: 0.03,
+      walkRate: 1,
+      walkReach: 0.62,
+      runRate: 1.4,
+      runReach: 1.25,
+      idleRate: 1.2,
+      idleSway: 0.02,
+      punchLean: 0.2,
+      blockCrouch: 0.1,
+      jumpTuck: 0.35,
+    };
+    const portrait = profile?.portrait ?? 'generic';
+    const idlePhase = time * (animation.idleRate ?? 1.2);
+    const gaitRate = animation.walkRate * (running ? animation.runRate ?? 1.4 : 1);
+    const gaitReach = animation.walkReach * (running ? animation.runReach ?? 1.25 : 1);
+    const phase = time * gaitRate;
+    const stride = walking ? Math.sin(phase * 8) * gaitReach : 0;
+    const bob = walking
+      ? Math.abs(Math.sin(phase * 8)) * (running ? 0.065 : 0.035)
+      : Math.sin(idlePhase) * (animation.bounce + (animation.idleSway ?? 0.02));
     bodyRig.position.y = 1.52 + bob - (blocking ? animation.blockCrouch : 0);
-    bodyRig.rotation.set(0, Math.sin(time * 1.2) * 0.018, 0);
-    headGroup.rotation.set(Math.sin(time * 2.1) * 0.02, 0, 0);
-    arms[0].shoulder.rotation.set(stride * 0.28, 0, 0.06);
-    arms[1].shoulder.rotation.set(-stride * 0.28, 0, -0.06);
+    bodyRig.rotation.set(running ? -0.12 : 0, Math.sin(idlePhase * 0.7) * 0.018, 0);
+    headGroup.rotation.set(Math.sin(idlePhase * 1.5) * 0.025, 0, 0);
+    modelRoot.position.y = portrait === 'frieza' && jumpHeight < 0.02
+      ? 0.035 + Math.sin(time * 2.4) * 0.045
+      : 0;
+    arms[0].shoulder.rotation.set(stride * (running ? 0.4 : 0.28), 0, 0.06);
+    arms[1].shoulder.rotation.set(-stride * (running ? 0.4 : 0.28), 0, -0.06);
     arms[0].elbow.rotation.x = 0;
     arms[1].elbow.rotation.x = 0;
     legs[0].hip.rotation.x = stride;
     legs[1].hip.rotation.x = -stride;
-    legs.forEach((leg) => { leg.knee.rotation.x = Math.max(0, Math.sin(leg.hip.rotation.x)) * 0.35; });
+    legs.forEach((leg) => {
+      leg.knee.rotation.x = Math.max(0, Math.sin(leg.hip.rotation.x)) * (running ? 0.58 : 0.35);
+    });
     if (parts.tail) parts.tail.rotation.set(Math.sin(time * 2.2) * 0.16, Math.sin(time * 1.3) * 0.22, Math.sin(time * 1.8) * 0.1);
+    if (parts.cape) parts.cape.rotation.z = Math.sin(time * (running ? 5 : 2.2)) * (running ? 0.1 : 0.035);
+
+    if (!walking) {
+      if (portrait === 'goku') {
+        arms[0].shoulder.rotation.set(-0.18 + Math.sin(idlePhase * 1.3) * 0.04, 0, 0.16);
+        arms[1].shoulder.rotation.set(-0.28 + Math.sin(idlePhase * 1.3 + 0.6) * 0.04, 0, -0.18);
+        arms[0].elbow.rotation.x = -0.18;
+        arms[1].elbow.rotation.x = -0.22;
+      } else if (portrait === 'vegeta') {
+        bodyRig.position.y -= 0.025;
+        arms[0].shoulder.rotation.set(-0.34, 0, 0.22);
+        arms[1].shoulder.rotation.set(-0.4, 0, -0.22);
+        arms[0].elbow.rotation.x = -0.28;
+        arms[1].elbow.rotation.x = -0.3;
+        legs[0].hip.rotation.x = -0.06;
+        legs[1].hip.rotation.x = -0.06;
+      } else if (portrait === 'gohan') {
+        bodyRig.rotation.x = -0.025 + Math.sin(idlePhase) * 0.012;
+        arms[0].shoulder.rotation.set(-0.48, 0, 0.28);
+        arms[1].shoulder.rotation.set(-0.42, 0, -0.22);
+        arms[0].elbow.rotation.x = -0.34;
+        arms[1].elbow.rotation.x = -0.26;
+      } else if (portrait === 'piccolo') {
+        arms[0].shoulder.rotation.set(-0.08, 0, 0.12);
+        arms[1].shoulder.rotation.set(-0.12, 0, -0.12);
+        bodyRig.rotation.y = Math.sin(idlePhase * 0.45) * 0.01;
+      } else if (portrait === 'frieza') {
+        arms[0].shoulder.rotation.set(-0.3, 0, 0.15);
+        arms[1].shoulder.rotation.set(-0.24, 0, -0.15);
+        arms[0].elbow.rotation.x = -0.16;
+        arms[1].elbow.rotation.x = -0.12;
+        legs[0].hip.rotation.x = 0.12;
+        legs[1].hip.rotation.x = -0.12;
+      }
+    }
+
+    if (running) {
+      arms[0].shoulder.rotation.z += 0.08;
+      arms[1].shoulder.rotation.z -= 0.08;
+      bodyRig.rotation.x -= animation.runLean ?? 0.08;
+    }
 
     if (blocking) {
       arms[0].shoulder.rotation.set(-0.7, 0, 0.32);
@@ -433,11 +556,22 @@ export function createFighterVisual(root, { profile = null, color = '#66517e', a
         legs[1].hip.rotation.z = 0.28;
         arms[0].shoulder.rotation.x = -0.48;
         arms[1].shoulder.rotation.x = -0.48;
+      } else if (action === 'hit') {
+        const recoil = Math.sin(Math.PI * progress);
+        bodyRig.rotation.x = 0.2 * recoil;
+        bodyRig.rotation.z = Math.sin(time * 34) * 0.07 * recoil;
+        headGroup.rotation.x = -0.18 * recoil;
+        arms[0].shoulder.rotation.set(-0.48 * recoil, 0, 0.28);
+        arms[1].shoulder.rotation.set(-0.54 * recoil, 0, -0.28);
+        arms[0].elbow.rotation.x = -0.3 * recoil;
+        arms[1].elbow.rotation.x = -0.34 * recoil;
+        legs[0].hip.rotation.x = -0.14 * recoil;
+        legs[1].hip.rotation.x = 0.12 * recoil;
       }
       if (isTransformed) bodyRig.position.y += Math.sin(progress * Math.PI) * 0.025;
     }
 
-    if (hit) bodyRig.rotation.z = Math.sin(time * 42) * 0.11;
+    if (hit && action !== 'hit') bodyRig.rotation.z = Math.sin(time * 42) * 0.11;
     if (victory) {
       const style = animation.victory ?? 'raised-fist';
       if (style === 'crossed-arms') {

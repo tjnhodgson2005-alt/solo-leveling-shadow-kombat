@@ -13,7 +13,14 @@ test('fighter stats and blocking change the actual damage result', () => {
 
 test('CPU difficulty changes reaction speed and tactical choices', () => {
   assert.deepEqual(Object.keys(CPU_DIFFICULTIES), ['easy', 'normal', 'hard', 'expert']);
-  assert.ok(getCpuDifficulty('expert').thinkInterval < getCpuDifficulty('easy').thinkInterval);
+  const levels = Object.values(CPU_DIFFICULTIES);
+  for (let index = 1; index < levels.length; index += 1) {
+    assert.ok(levels[index].thinkInterval < levels[index - 1].thinkInterval);
+    assert.ok(levels[index].approachSpeed > levels[index - 1].approachSpeed);
+    assert.ok(levels[index].attackChance > levels[index - 1].attackChance);
+    assert.ok(levels[index].specialChance > levels[index - 1].specialChance);
+    assert.ok(levels[index].dodgeChance > levels[index - 1].dodgeChance);
+  }
   const situation = {
     distance: 4,
     lightRange: 2,
@@ -25,8 +32,12 @@ test('CPU difficulty changes reaction speed and tactical choices', () => {
   };
   assert.equal(chooseCpuAction({ ...situation, difficulty: 'easy' }), 'approach');
   assert.equal(chooseCpuAction({ ...situation, difficulty: 'normal' }), 'special');
+  assert.equal(chooseCpuAction({ ...situation, difficulty: 'hard' }), 'special');
   assert.equal(chooseCpuAction({ ...situation, difficulty: 'expert' }), 'special');
+  assert.equal(chooseCpuAction({ ...situation, distance: 1.4, difficulty: 'easy', random: 0.5 }), 'hold');
+  assert.equal(chooseCpuAction({ ...situation, distance: 1.4, difficulty: 'normal', random: 0.5 }), 'light');
   assert.equal(chooseCpuAction({ ...situation, difficulty: 'easy', distance: 1.4, threatened: true, random: 0.1 }), 'block');
+  assert.equal(chooseCpuAction({ ...situation, difficulty: 'hard', distance: 1.4, threatened: true, random: 0.1 }), 'dodge');
   assert.equal(chooseCpuAction({ ...situation, difficulty: 'expert', distance: 1.4, threatened: true, random: 0.1 }), 'dodge');
 });
 

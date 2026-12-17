@@ -43,6 +43,7 @@ test('Dragon Ball contains five distinct, correctly linked fighter profiles', ()
   const silhouettes = new Set();
   const outfitColors = new Set();
   const moveNames = new Set();
+  const runRates = new Set();
   for (const character of dragonBall.characters) {
     const profile = character.combatProfile;
     assert.ok(profile, `${character.name} should have a combat profile`);
@@ -52,8 +53,11 @@ test('Dragon Ball contains five distinct, correctly linked fighter profiles', ()
     assert.ok(profile.transformation.name);
     assert.ok(profile.model.silhouette);
     assert.equal(profile.model.placeholder, true);
+    assert.ok(profile.animation.runRate > 1);
+    assert.ok(profile.animation.runReach > 1);
     silhouettes.add(profile.model.silhouette);
     outfitColors.add(profile.palette.outfit);
+    runRates.add(profile.animation.runRate);
     for (const move of Object.values(profile.moves)) {
       assert.ok(move.name);
       assert.ok(move.description.length > 12);
@@ -66,6 +70,7 @@ test('Dragon Ball contains five distinct, correctly linked fighter profiles', ()
   assert.equal(silhouettes.size, 5);
   assert.equal(outfitColors.size, 5);
   assert.equal(moveNames.size, 20);
+  assert.equal(runRates.size, 5);
 });
 
 test('all five procedural rigs can pose, transform, and clean up', () => {
@@ -73,18 +78,29 @@ test('all five procedural rigs can pose, transform, and clean up', () => {
     const root = new THREE.Group();
     const visual = createFighterVisual(root, { profile: character.combatProfile });
     let meshCount = 0;
-    visual.modelRoot.traverse((node) => { if (node.isMesh) meshCount += 1; });
+    let specularMeshCount = 0;
+    visual.modelRoot.traverse((node) => {
+      if (!node.isMesh) return;
+      meshCount += 1;
+      if (node.material?.type === 'MeshPhongMaterial') specularMeshCount += 1;
+    });
     assert.ok(meshCount >= 18, `${character.name} should have an articulated model`);
+    assert.ok(specularMeshCount > 0, `${character.name} should have locally shaded armor or detail materials`);
 
     for (const pose of [
       { time: 0.2 },
       { time: 0.8, walking: true },
+      { time: 0.95, walking: true, running: true },
       { time: 1.2, blocking: true },
       { time: 1.5, action: 'punch', actionProgress: 0.5 },
       { time: 1.8, action: 'heavy', actionProgress: 0.4 },
+      { time: 1.95, action: 'hit', actionProgress: 0.5, hit: true },
       { time: 2.1, action: 'beam', actionProgress: 0.45 },
       { time: 2.4, action: 'ultimate', actionProgress: 0.6, transformed: true },
-      { time: 2.7, jumpHeight: 1.1 },
+      { time: 2.55, action: 'tail', actionProgress: 0.4 },
+      { time: 2.65, action: 'point', actionProgress: 0.55 },
+      { time: 2.75, action: 'dodge', actionProgress: 0.35 },
+      { time: 2.85, jumpHeight: 1.1 },
       { time: 3, victory: true },
     ]) {
       assert.doesNotThrow(() => visual.updatePose(pose), `${character.name} should support every animation state`);
@@ -95,4 +111,16 @@ test('all five procedural rigs can pose, transform, and clean up', () => {
     visual.dispose();
     assert.equal(root.children.length, 0);
   }
+});
+
+test('Dragon Ball material refinements stay scoped to the five reference fighters', () => {
+  const otherUniverse = animeUniverses.find((universe) => universe.id !== dragonBall.id);
+  const root = new THREE.Group();
+  const visual = createFighterVisual(root, { profile: otherUniverse.characters[0].combatProfile });
+  let phongCount = 0;
+  visual.modelRoot.traverse((node) => {
+    if (node.isMesh && node.material?.type === 'MeshPhongMaterial') phongCount += 1;
+  });
+  assert.equal(phongCount, 0);
+  visual.dispose();
 });

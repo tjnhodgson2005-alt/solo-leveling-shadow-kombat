@@ -1,8 +1,8 @@
 export const CPU_DIFFICULTIES = Object.freeze({
-  easy: Object.freeze({ label: 'Easy', thinkInterval: 0.52, preferredRange: 1.9, dodgeChance: 0.02, blockChance: 0.12, specialChance: 0.14, heavyChance: 0.18, ultimateChance: 0.35 }),
-  normal: Object.freeze({ label: 'Normal', thinkInterval: 0.34, preferredRange: 2.15, dodgeChance: 0.12, blockChance: 0.28, specialChance: 0.34, heavyChance: 0.32, ultimateChance: 0.62 }),
-  hard: Object.freeze({ label: 'Hard', thinkInterval: 0.2, preferredRange: 2.45, dodgeChance: 0.28, blockChance: 0.44, specialChance: 0.62, heavyChance: 0.5, ultimateChance: 0.82 }),
-  expert: Object.freeze({ label: 'Expert', thinkInterval: 0.12, preferredRange: 2.7, dodgeChance: 0.4, blockChance: 0.56, specialChance: 0.88, heavyChance: 0.68, ultimateChance: 0.98 }),
+  easy: Object.freeze({ label: 'Easy', thinkInterval: 0.52, preferredRange: 1.9, approachSpeed: 0.62, attackChance: 0.34, dodgeChance: 0.02, blockChance: 0.12, specialChance: 0.14, heavyChance: 0.18, ultimateChance: 0.35 }),
+  normal: Object.freeze({ label: 'Normal', thinkInterval: 0.34, preferredRange: 2.15, approachSpeed: 0.72, attackChance: 0.68, dodgeChance: 0.12, blockChance: 0.28, specialChance: 0.34, heavyChance: 0.32, ultimateChance: 0.62 }),
+  hard: Object.freeze({ label: 'Hard', thinkInterval: 0.2, preferredRange: 2.45, approachSpeed: 0.82, attackChance: 0.88, dodgeChance: 0.28, blockChance: 0.44, specialChance: 0.62, heavyChance: 0.5, ultimateChance: 0.82 }),
+  expert: Object.freeze({ label: 'Expert', thinkInterval: 0.12, preferredRange: 2.7, approachSpeed: 0.9, attackChance: 0.96, dodgeChance: 0.4, blockChance: 0.56, specialChance: 0.88, heavyChance: 0.68, ultimateChance: 0.98 }),
 });
 
 export function getCpuDifficulty(difficulty = 'normal') {
@@ -46,7 +46,8 @@ export function chooseCpuAction({
   if (meter >= meterCost && distance <= ultimateRange && random < tuning.ultimateChance) return 'ultimate';
   if (specialReady && distance <= specialRange && random < tuning.specialChance) return 'special';
   if (distance <= heavyRange && random < tuning.heavyChance) return 'heavy';
-  if (distance <= lightRange) return 'light';
+  if (distance <= lightRange && random < tuning.attackChance) return 'light';
+  if (distance <= lightRange) return 'hold';
   if (distance > tuning.preferredRange) return 'approach';
   return 'hold';
 }

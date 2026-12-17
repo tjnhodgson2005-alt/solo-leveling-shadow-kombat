@@ -12,7 +12,7 @@ export const dragonBallFighters = Object.freeze({
       skin: '#e9b99a', hair: '#171a24', outfit: '#f08027', underlayer: '#244fbd',
       boots: '#183987', trim: '#f3c943', armor: '#f08027', aura: '#3a89ff',
     },
-    animation: { bounce: 0.065, walkRate: 1.12, walkReach: 0.72, punchLean: 0.22, blockCrouch: 0.1, jumpTuck: 0.42, victory: 'raised-fist' },
+    animation: { bounce: 0.065, idleRate: 1.55, idleSway: 0.025, walkRate: 1.12, walkReach: 0.72, runRate: 1.48, runReach: 1.3, runLean: 0.1, punchLean: 0.22, blockCrouch: 0.1, jumpTuck: 0.42, victory: 'raised-fist' },
     moves: {
       light: { name: 'Meteor Rush', description: 'A quick chain of ki-backed punches.', damage: 8, range: 2.0, cooldown: 0.32, animation: 'punch' },
       heavy: { name: 'Meteor Smash', description: 'A forward-driving rising strike.', damage: 14, range: 2.55, cooldown: 0.72, animation: 'heavy' },
@@ -32,7 +32,7 @@ export const dragonBallFighters = Object.freeze({
       skin: '#dfad8e', hair: '#141720', outfit: '#214d9a', underlayer: '#e6e4df',
       boots: '#eee9df', trim: '#e7c65f', armor: '#ece8db', aura: '#64a6ff',
     },
-    animation: { bounce: 0.025, walkRate: 0.94, walkReach: 0.6, punchLean: 0.3, blockCrouch: 0.08, jumpTuck: 0.34, victory: 'crossed-arms' },
+    animation: { bounce: 0.025, idleRate: 1.05, idleSway: 0.012, walkRate: 0.94, walkReach: 0.6, runRate: 1.62, runReach: 1.42, runLean: 0.14, punchLean: 0.3, blockCrouch: 0.08, jumpTuck: 0.34, victory: 'crossed-arms' },
     moves: {
       light: { name: 'Royal Elbow', description: 'A sharp close-range elbow counter.', damage: 8, range: 1.95, cooldown: 0.31, animation: 'punch' },
       heavy: { name: 'Final Impact', description: 'A compact armored shoulder charge.', damage: 15, range: 2.45, cooldown: 0.74, animation: 'heavy' },
@@ -52,7 +52,7 @@ export const dragonBallFighters = Object.freeze({
       skin: '#e9b99a', hair: '#171922', outfit: '#6b4aa8', underlayer: '#26233a',
       boots: '#34244d', trim: '#e5d4f5', armor: '#6b4aa8', aura: '#ad76ff',
     },
-    animation: { bounce: 0.04, walkRate: 0.98, walkReach: 0.66, punchLean: 0.28, blockCrouch: 0.13, jumpTuck: 0.38, victory: 'open-palm' },
+    animation: { bounce: 0.04, idleRate: 1.28, idleSway: 0.018, walkRate: 0.98, walkReach: 0.66, runRate: 1.4, runReach: 1.22, runLean: 0.08, punchLean: 0.28, blockCrouch: 0.13, jumpTuck: 0.38, victory: 'open-palm' },
     moves: {
       light: { name: 'Potential Burst', description: 'A fast palm-and-fist combination.', damage: 8, range: 2.0, cooldown: 0.33, animation: 'punch' },
       heavy: { name: 'Rising Masenko', description: 'A rising strike that opens space for a follow-up.', damage: 14, range: 2.5, cooldown: 0.76, animation: 'heavy' },
@@ -73,7 +73,7 @@ export const dragonBallFighters = Object.freeze({
       boots: '#493079', trim: '#e7d9c1', armor: '#f0e8d8', aura: '#79e383',
       muscle: '#d77d9c',
     },
-    animation: { bounce: 0.018, walkRate: 0.82, walkReach: 0.5, punchLean: 0.2, blockCrouch: 0.05, jumpTuck: 0.28, victory: 'cape-open' },
+    animation: { bounce: 0.018, idleRate: 0.82, idleSway: 0.006, walkRate: 0.82, walkReach: 0.5, runRate: 1.2, runReach: 1.1, runLean: 0.045, punchLean: 0.2, blockCrouch: 0.05, jumpTuck: 0.28, victory: 'cape-open' },
     moves: {
       light: { name: 'Demon Hand Combo', description: 'A measured sequence of long-reaching strikes.', damage: 8, range: 2.15, cooldown: 0.36, animation: 'punch' },
       heavy: { name: 'Namekian Hammer', description: 'A broad, grounded blow backed by giant strength.', damage: 15, range: 2.65, cooldown: 0.8, animation: 'heavy' },
@@ -94,13 +94,13 @@ export const dragonBallFighters = Object.freeze({
       boots: '#e5e3ed', trim: '#6c5e9e', armor: '#f2eff8', aura: '#c69aff',
       plate: '#7863ae',
     },
-    animation: { bounce: 0.035, walkRate: 1.06, walkReach: 0.64, punchLean: 0.16, blockCrouch: 0.03, jumpTuck: 0.48, victory: 'hovering-bow' },
+    animation: { bounce: 0.035, idleRate: 1.5, idleSway: 0.02, walkRate: 1.06, walkReach: 0.64, runRate: 1.68, runReach: 1.12, runLean: 0.06, punchLean: 0.16, blockCrouch: 0.03, jumpTuck: 0.48, victory: 'hovering-bow' },
     moves: {
       light: { name: 'Tail Whip', description: 'A fast sweeping tail strike from an unexpected angle.', damage: 8, range: 2.1, cooldown: 0.33, animation: 'tail' },
       heavy: { name: 'Death Slicer', description: 'A sharp, arcing energy-blade swing.', damage: 14, range: 2.5, cooldown: 0.74, animation: 'heavy' },
       special: { name: 'Death Beam', description: 'A pinpoint crimson beam fired from one fingertip.', damage: 21, range: 5.6, cooldown: 0.98, specialCooldown: 4.2, animation: 'point', effect: 'beam', effectColor: '#ff4058' },
       ultimate: { name: 'Death Ball', description: 'A cinematic sphere of destructive energy descends over the arena.', damage: 45, range: 10, cooldown: 2.2, meterCost: 100, animation: 'ultimate', effect: 'orb', effectColor: '#f24cff' },
     },
-    transformation: { name: 'Golden Frieza', duration: 11, cooldown: 18, damageBoost: 1.3, speedBoost: 1.12, skinColor: '#ffd746', hairColor: '#ffe66a', auraColor: '#ffd84d' },
+    transformation: { name: 'Golden Frieza', duration: 11, cooldown: 18, damageBoost: 1.3, speedBoost: 1.12, skinColor: '#ffd746', hairColor: '#ffe66a', armorColor: '#ffd746', auraColor: '#ffd84d' },
   }),
 });
