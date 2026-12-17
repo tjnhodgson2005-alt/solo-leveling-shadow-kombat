@@ -21,6 +21,13 @@ import {
 import { completeTournamentMatch, createTournament, getCurrentTournamentMatch } from './src/game/tournament.js';
 import { ARENAS, DEFAULT_ARENA_ID, createArenaEnvironment } from './src/game/arenas.js';
 import { createLocalAudio } from './src/game/localAudio.js';
+import {
+  GAMEPAD_ACTIONS,
+  KEYBOARD_ACTIONS,
+  isActionPressed,
+  normalizeBindings,
+  updateBinding,
+} from './src/game/controlBindings.js';
 
 function getBrowserStorage() {
   try {
@@ -65,6 +72,11 @@ const effectsVolumeValue = document.querySelector('#effects-volume-value');
 const effectsMuteButton = document.querySelector('#effects-mute');
 const renderQualitySelect = document.querySelector('#render-quality');
 const audioStatusElement = document.querySelector('#audio-status');
+const bindingStatusElement = document.querySelector('#bindings-status');
+const bindingResetButton = document.querySelector('#bindings-reset');
+const keyboardP1BindingsElement = document.querySelector('#keyboard-p1-bindings');
+const keyboardP2BindingsElement = document.querySelector('#keyboard-p2-bindings');
+const gamepadBindingsElement = document.querySelector('#gamepad-bindings');
 const arenaGrid = document.querySelector('#arena-grid');
 const arenaMatchupSummary = document.querySelector('#arena-matchup-summary');
 const arenaSelectedSummary = document.querySelector('#arena-selected-summary');
@@ -272,6 +284,8 @@ let gamepadJumpWasPressed = false;
 let gamepadUltimateWasPressed = false;
 let gamepadTransformWasPressed = false;
 let gamepadDodgeWasPressed = false;
+let bindingCapture = null;
+let bindingCaptureInterval = null;
 let cpuMode = true;
 let cpuDifficulty = progress.settings.cpuDifficulty;
 const selection = {
@@ -424,7 +438,114 @@ function refreshSettingsScreen() {
   musicMuteButton.setAttribute('aria-pressed', String(progress.settings.musicMuted));
   effectsMuteButton.setAttribute('aria-pressed', String(progress.settings.effectsMuted));
   renderQualitySelect.value = renderQuality;
+  renderBindingControls();
 }
+
+function bindingDisplayName(code) {
+  if (code === 'Space') return 'SPACE';
+  if (code.startsWith('Arrow')) return code.replace('Arrow', '').toUpperCase();
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code === 'ShiftLeft') return 'LEFT SHIFT';
+  if (code === 'ShiftRight') return 'RIGHT SHIFT';
+  return code.replace(/([A-Z])/g, ' $1').toUpperCase();
+}
+
+function makeBindingButton(device, player, action, value) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'binding-button';
+  button.dataset.bindingDevice = device;
+  button.dataset.bindingPlayer = player ?? '';
+  button.dataset.bindingAction = action;
+  button.textContent = bindingCapture?.device === device
+    && bindingCapture.player === player && bindingCapture.action === action
+    ? 'PRESS…'
+    : device === 'keyboard' ? bindingDisplayName(value) : `BUTTON ${value + 1}`;
+  return button;
+}
+
+function renderBindingControls() {
+  if (!keyboardP1BindingsElement) return;
+  const renderKeyboard = (target, player) => target.replaceChildren(...KEYBOARD_ACTIONS.map(({ id, label }) => {
+    const row = document.createElement('div');
+    row.className = 'binding-row';
+    const name = document.createElement('span');
+    name.textContent = label;
+    row.append(name, makeBindingButton('keyboard', player, id, progress.settings.bindings.keyboard[player][id]));
+    return row;
+  }));
+  renderKeyboard(keyboardP1BindingsElement, 'p1');
+  renderKeyboard(keyboardP2BindingsElement, 'p2');
+  gamepadBindingsElement.replaceChildren(...GAMEPAD_ACTIONS.map(({ id, label }) => {
+    const row = document.createElement('div');
+    row.className = 'binding-row';
+    const name = document.createElement('span');
+    name.textContent = label;
+    row.append(name, makeBindingButton('gamepad', null, id, progress.settings.bindings.gamepad[id]));
+    return row;
+  }));
+}
+
+function stopBindingCapture() {
+  bindingCapture = null;
+  if (bindingCaptureInterval !== null) clearInterval(bindingCaptureInterval);
+  bindingCaptureInterval = null;
+  renderBindingControls();
+}
+
+function saveCapturedBinding(value) {
+  if (!bindingCapture) return;
+  const { device, player, action } = bindingCapture;
+  const result = updateBinding(progress.settings.bindings, device, player, action, value);
+  if (!result.ok) {
+    bindingStatusElement.textContent = result.error === 'conflict'
+      ? 'That input is already assigned. Choose a different input.'
+      : 'That input cannot be assigned.';
+    return;
+  }
+  stopBindingCapture();
+  updateLocalSettings({ bindings: result.bindings });
+  bindingStatusElement.textContent = 'Binding saved locally.';
+}
+
+function startBindingCapture(device, player, action) {
+  stopBindingCapture();
+  bindingCapture = { device, player, action };
+  bindingStatusElement.textContent = device === 'keyboard'
+    ? 'Press a key to assign it. Escape cancels.'
+    : 'Press a controller button to assign it. Escape cancels.';
+  renderBindingControls();
+  if (device === 'gamepad') {
+    bindingCaptureInterval = setInterval(() => {
+      try {
+        const pads = navigator.getGamepads?.();
+        for (const pad of pads ?? []) {
+          if (!pad) continue;
+          const pressedIndex = [...pad.buttons].findIndex((button) => button.pressed);
+          if (pressedIndex >= 0) {
+            saveCapturedBinding(pressedIndex);
+            break;
+          }
+        }
+      } catch {
+        // A missing or disconnected controller simply leaves capture active.
+      }
+    }, 80);
+  }
+}
+
+document.querySelector('#settings-screen').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-binding-device]');
+  if (button) startBindingCapture(button.dataset.bindingDevice, button.dataset.bindingPlayer || null, button.dataset.bindingAction);
+});
+
+bindingResetButton.addEventListener('click', () => {
+  stopBindingCapture();
+  const defaults = normalizeBindings(null);
+  updateLocalSettings({ bindings: defaults });
+  bindingStatusElement.textContent = 'Default bindings restored.';
+});
 
 function openSettings(returnTo = 'start') {
   settingsReturnTo = returnTo;
@@ -436,6 +557,7 @@ function openSettings(returnTo = 'start') {
 }
 
 function closeSettings() {
+  stopBindingCapture();
   settingsScreen.classList.add('hidden');
   if (settingsReturnTo === 'pause' && running) {
     pauseScreen.classList.remove('hidden');
@@ -451,6 +573,15 @@ function updateLocalSettings(changes) {
   audioManager.setSettings(progress.settings);
   persistProgress();
   refreshSettingsScreen();
+  refreshControlHelp();
+}
+
+function refreshControlHelp() {
+  if (!controls) return;
+  const keyboardSummary = (player) => KEYBOARD_ACTIONS.map(({ id, label }) => (
+    `${bindingDisplayName(progress.settings.bindings.keyboard[player][id]).toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())} ${label.toLowerCase()}`
+  )).join(' · ');
+  controls.textContent = `PLAYER 1 · ${keyboardSummary('p1')} · GAMEPAD BUTTONS CONFIGURABLE  |  PLAYER 2 · ${keyboardSummary('p2')}  |  ESC PAUSE`;
 }
 
 function makeArenaCard(arena) {
@@ -1528,23 +1659,36 @@ function updateCpu(dt) {
 }
 
 function readGamepad() {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : null;
-  if (!pads) return null;
-  let pad = null;
-  for (let index = 0; index < pads.length; index += 1) {
-    if (pads[index]) {
-      pad = pads[index];
-      break;
+  try {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : null;
+    if (!pads) return null;
+    let pad = null;
+    for (let index = 0; index < pads.length; index += 1) {
+      if (pads[index]) {
+        pad = pads[index];
+        break;
+      }
     }
+    if (!pad) return null;
+    const dead = 0.22;
+    const axisX = pad.axes?.[0] || 0;
+    const axisZ = pad.axes?.[1] || 0;
+    const buttons = pad.buttons ?? [];
+    const buttonPressed = (action) => {
+      const index = progress.settings.bindings.gamepad[action];
+      return Boolean(buttons[index]?.pressed);
+    };
+    gamepadInput.x = (buttonPressed('right') ? 1 : 0) - (buttonPressed('left') ? 1 : 0)
+      || (Math.abs(axisX) > dead ? axisX : 0);
+    gamepadInput.z = (buttonPressed('down') ? 1 : 0) - (buttonPressed('up') ? 1 : 0)
+      || (Math.abs(axisZ) > dead ? axisZ : 0);
+    gamepadInput.buttons = buttons;
+    gamepadInput.buttonPressed = buttonPressed;
+    return gamepadInput;
+  } catch {
+    // Browser Gamepad API access can fail when permission or device state changes.
+    return null;
   }
-  if (!pad) return null;
-  const dead = 0.22;
-  const axisX = pad.axes[0] || 0;
-  const axisZ = pad.axes[1] || 0;
-  gamepadInput.x = Math.abs(axisX) > dead ? axisX : 0;
-  gamepadInput.z = Math.abs(axisZ) > dead ? axisZ : 0;
-  gamepadInput.buttons = pad.buttons;
-  return gamepadInput;
 }
 
 function updateFighterTimers(fighter, dt) {
@@ -1620,23 +1764,25 @@ function update(dt) {
   updateCombos();
 
   if (!roundOver) {
-    let p1dx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-    let p1dz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
-    let p2dx = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
-    let p2dz = (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0);
+    const bindings = progress.settings.bindings;
+    let p1dx = Number(isActionPressed(keys, bindings, 'p1', 'right')) - Number(isActionPressed(keys, bindings, 'p1', 'left'));
+    let p1dz = Number(isActionPressed(keys, bindings, 'p1', 'down')) - Number(isActionPressed(keys, bindings, 'p1', 'up'));
+    let p2dx = Number(isActionPressed(keys, bindings, 'p2', 'right')) - Number(isActionPressed(keys, bindings, 'p2', 'left'));
+    let p2dz = Number(isActionPressed(keys, bindings, 'p2', 'down')) - Number(isActionPressed(keys, bindings, 'p2', 'up'));
 
     const pad = readGamepad();
     if (pad) {
-      p1dx = pad.x;
-      p1dz = pad.z;
-      if (pad.buttons[0]?.pressed) attack(p1, p2, 'light');
-      if (pad.buttons[2]?.pressed) attack(p1, p2, 'heavy');
-      if (pad.buttons[1]?.pressed) p1.blocking = true;
-      if (pad.buttons[3]?.pressed) attack(p1, p2, 'special');
-      const jumpPressed = Boolean(pad.buttons[4]?.pressed);
-      const ultimatePressed = Boolean(pad.buttons[5]?.pressed);
-      const transformPressed = Boolean(pad.buttons[6]?.pressed);
-      const dodgePressed = Boolean(pad.buttons[7]?.pressed);
+      p1dx = THREE.MathUtils.clamp(p1dx + pad.x, -1, 1);
+      p1dz = THREE.MathUtils.clamp(p1dz + pad.z, -1, 1);
+      const buttonPressed = pad.buttonPressed;
+      if (buttonPressed('light')) attack(p1, p2, 'light');
+      if (buttonPressed('heavy')) attack(p1, p2, 'heavy');
+      if (buttonPressed('block')) p1.blocking = true;
+      if (buttonPressed('special')) attack(p1, p2, 'special');
+      const jumpPressed = buttonPressed('jump');
+      const ultimatePressed = buttonPressed('ultimate');
+      const transformPressed = buttonPressed('transform');
+      const dodgePressed = buttonPressed('dodge');
       if (jumpPressed && !gamepadJumpWasPressed) p1.jumpQueued = true;
       if (ultimatePressed && !gamepadUltimateWasPressed) attack(p1, p2, 'ultimate');
       if (transformPressed && !gamepadTransformWasPressed) toggleTransformationFor(p1);
@@ -1652,10 +1798,10 @@ function update(dt) {
       gamepadDodgeWasPressed = false;
     }
 
-    p1.blocking = p1.blocking || keys.has('l');
-    if (keys.has('j')) attack(p1, p2, 'light');
-    if (keys.has('k')) attack(p1, p2, 'heavy');
-    if (keys.has('u')) attack(p1, p2, 'special');
+    p1.blocking = p1.blocking || isActionPressed(keys, bindings, 'p1', 'block');
+    if (isActionPressed(keys, bindings, 'p1', 'light')) attack(p1, p2, 'light');
+    if (isActionPressed(keys, bindings, 'p1', 'heavy')) attack(p1, p2, 'heavy');
+    if (isActionPressed(keys, bindings, 'p1', 'special')) attack(p1, p2, 'special');
 
     if (gameMode === 'training') {
       p2dx = 0;
@@ -1666,15 +1812,16 @@ function update(dt) {
       p2dx = cpuInput.dx;
       p2dz = cpuInput.dz;
     } else {
-      p2.blocking = keys.has('3') || p2.blockTimer > 0;
-      if (keys.has('1')) attack(p2, p1, 'light');
-      if (keys.has('2')) attack(p2, p1, 'heavy');
-      if (keys.has('4')) attack(p2, p1, 'special');
+      p2.blocking = isActionPressed(keys, bindings, 'p2', 'block') || p2.blockTimer > 0;
+      if (isActionPressed(keys, bindings, 'p2', 'light')) attack(p2, p1, 'light');
+      if (isActionPressed(keys, bindings, 'p2', 'heavy')) attack(p2, p1, 'heavy');
+      if (isActionPressed(keys, bindings, 'p2', 'special')) attack(p2, p1, 'special');
     }
 
-    const runP1 = keys.has('shiftleft') && (Math.abs(p1dx) + Math.abs(p1dz) > 0);
+    const runP1 = (isActionPressed(keys, bindings, 'p1', 'run') || Boolean(pad?.buttonPressed('run')))
+      && (Math.abs(p1dx) + Math.abs(p1dz) > 0);
     const distanceForRun = Math.hypot(p1.root.position.x - p2.root.position.x, p1.root.position.z - p2.root.position.z);
-    const runP2 = (keys.has('shiftright') || (cpuMode && distanceForRun > 4.4))
+    const runP2 = (isActionPressed(keys, bindings, 'p2', 'run') || (cpuMode && distanceForRun > 4.4))
       && (Math.abs(p2dx) + Math.abs(p2dz) > 0);
     const moving1 = moveFighter(p1, p1dx, p1dz, dt, runP1);
     const moving2 = moveFighter(p2, p2dx, p2dz, dt, runP2);
@@ -1773,6 +1920,7 @@ function launchArena(playerOnePick, playerTwoPick, mode = gameMode) {
   modeDialogue.root.classList.add('hidden');
   hud.classList.remove('hidden');
   controls.classList.remove('hidden');
+  refreshControlHelp();
   trainingPanel.classList.toggle('hidden', mode !== 'training');
   resetFight();
   showToast(mode === 'training'
@@ -2264,30 +2412,45 @@ settingsScreen.addEventListener('keydown', (event) => {
 });
 
 addEventListener('keydown', (event) => {
+  if (bindingCapture) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      stopBindingCapture();
+      bindingStatusElement.textContent = 'Binding capture cancelled.';
+    } else if (!event.repeat) {
+      saveCapturedBinding(event.code);
+    }
+    return;
+  }
   if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
   const key = event.key.toLowerCase();
+  const code = event.code?.toLowerCase();
   if (key === 'escape' && !settingsScreen.classList.contains('hidden')) {
     closeSettings();
     return;
   }
-  if (running && ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
+  const bindings = progress.settings.bindings;
+  const p1Action = KEYBOARD_ACTIONS.find(({ id }) => bindings.keyboard.p1[id]?.toLowerCase() === code)?.id;
+  const p2Action = KEYBOARD_ACTIONS.find(({ id }) => bindings.keyboard.p2[id]?.toLowerCase() === code)?.id;
+  if (running && (p1Action || p2Action) && ['up', 'down', 'left', 'right', 'jump'].includes(p1Action ?? p2Action)) event.preventDefault();
   keys.add(key);
-  if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') keys.add(event.code.toLowerCase());
+  if (code) keys.add(code);
   if (running && !paused && !event.repeat) {
-    if (key === ' ') p1.jumpQueued = true;
-    if (key === '0' && !cpuMode) p2.jumpQueued = true;
-    if (key === 'g') startDodge(p1, p2, {
-      x: (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0),
-      z: (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0),
+    if (p1Action === 'jump') p1.jumpQueued = true;
+    if (p2Action === 'jump' && !cpuMode) p2.jumpQueued = true;
+    if (p1Action === 'dodge') startDodge(p1, p2, {
+      x: Number(isActionPressed(keys, bindings, 'p1', 'right')) - Number(isActionPressed(keys, bindings, 'p1', 'left')),
+      z: Number(isActionPressed(keys, bindings, 'p1', 'down')) - Number(isActionPressed(keys, bindings, 'p1', 'up')),
     });
-    if (key === '9' && !cpuMode) startDodge(p2, p1, {
-      x: (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0),
-      z: (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0),
+    if (p2Action === 'dodge' && !cpuMode) startDodge(p2, p1, {
+      x: Number(isActionPressed(keys, bindings, 'p2', 'right')) - Number(isActionPressed(keys, bindings, 'p2', 'left')),
+      z: Number(isActionPressed(keys, bindings, 'p2', 'down')) - Number(isActionPressed(keys, bindings, 'p2', 'up')),
     });
-    if (key === 'i') attack(p1, p2, 'ultimate');
-    if (key === 't') toggleTransformationFor(p1);
-    if (key === '5' && !cpuMode) attack(p2, p1, 'ultimate');
-    if (key === '6' && !cpuMode) toggleTransformationFor(p2);
+    if (p1Action === 'ultimate') attack(p1, p2, 'ultimate');
+    if (p1Action === 'transform') toggleTransformationFor(p1);
+    if (p2Action === 'ultimate' && !cpuMode) attack(p2, p1, 'ultimate');
+    if (p2Action === 'transform' && !cpuMode) toggleTransformationFor(p2);
   }
   if (key === 'escape' && running) {
     if (!modeDialogue.root.classList.contains('hidden')) return;

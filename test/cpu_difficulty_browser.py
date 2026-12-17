@@ -513,6 +513,10 @@ class CpuDifficultyBrowserTests(unittest.TestCase):
     def test_keyboard_movement_sprint_and_light_attack(self):
         self.devtools.command("Page.navigate", {"url": GAME_URL})
         self.wait_for("document.readyState === 'complete' && Boolean(document.querySelector('[data-game-mode=\"versus\"]'))")
+        self.devtools.evaluate("document.querySelector('#settings-open').click()")
+        self.wait_for("!document.querySelector('#settings-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#bindings-reset').click(); document.querySelector('#settings-back').click()")
+        self.wait_for("document.querySelector('#settings-screen').classList.contains('hidden')")
         self.devtools.evaluate("document.querySelector('[data-game-mode=\"versus\"]').click()")
         self.wait_for("!document.querySelector('#universe-screen').classList.contains('hidden')")
         self.devtools.evaluate("document.querySelector('#universe-grid [data-universe-id=\"dragon-ball\"]').click()")
@@ -545,6 +549,99 @@ class CpuDifficultyBrowserTests(unittest.TestCase):
         self.wait_for("parseFloat(document.querySelector('#health2').style.width) < 100", timeout=5)
         self.assertEqual(self.devtools.evaluate("window.__aukErrors"), [])
         print("Keyboard: Shift sprint and J light attack changed the fight")
+
+    def test_keyboard_rebinding_persists_and_changes_match_input(self):
+        self.devtools.command("Page.navigate", {"url": GAME_URL})
+        self.wait_for("document.readyState === 'complete' && Boolean(document.querySelector('#settings-open'))")
+        self.devtools.evaluate("document.querySelector('#settings-open').click()")
+        self.wait_for("!document.querySelector('#settings-screen').classList.contains('hidden')")
+        self.devtools.evaluate(
+            "document.querySelector('[data-binding-device=\"keyboard\"][data-binding-player=\"p1\"][data-binding-action=\"light\"]').click()"
+        )
+        self.dispatch_key("keyDown", "q", "KeyQ", 81)
+        self.dispatch_key("keyUp", "q", "KeyQ", 81)
+        self.assertEqual(
+            self.devtools.evaluate("JSON.parse(localStorage.getItem('anime-universe-kombat.progress')).settings.bindings.keyboard.p1.light"),
+            "KeyQ",
+        )
+        self.devtools.command("Page.navigate", {"url": GAME_URL})
+        self.wait_for("document.readyState === 'complete' && Boolean(document.querySelector('#settings-open'))")
+        self.assertEqual(
+            self.devtools.evaluate("document.querySelector('[data-binding-action=\"light\"][data-binding-player=\"p1\"]').textContent"),
+            "Q",
+        )
+        self.devtools.evaluate("document.querySelector('[data-game-mode=\"versus\"]').click()")
+        self.wait_for("!document.querySelector('#universe-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#universe-grid [data-universe-id=\"dragon-ball\"]').click()")
+        self.wait_for("!document.querySelector('#character-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#character-grid [data-character-id=\"dragon-ball-son-goku\"]').click()")
+        self.devtools.evaluate("document.querySelector('#selection-next').click()")
+        self.wait_for("document.querySelector('#selection-step').textContent.includes('PLAYER 2')")
+        self.devtools.evaluate("document.querySelector('#character-grid [data-character-id=\"dragon-ball-vegeta\"]').click()")
+        self.devtools.evaluate("document.querySelector('#launch-fight').click()")
+        self.wait_for("!document.querySelector('#arena-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#arena-start').click()")
+        self.wait_for("!document.querySelector('#hud').classList.contains('hidden')")
+        self.dispatch_key("keyDown", "Shift", "ShiftLeft", 16)
+        self.dispatch_key("keyDown", "d", "KeyD", 68)
+        time.sleep(0.75)
+        self.dispatch_key("keyUp", "d", "KeyD", 68)
+        self.dispatch_key("keyUp", "Shift", "ShiftLeft", 16)
+        self.dispatch_key("keyDown", "q", "KeyQ", 81)
+        time.sleep(0.9)
+        self.dispatch_key("keyUp", "q", "KeyQ", 81)
+        self.wait_for("parseFloat(document.querySelector('#health2').style.width) < 100", timeout=5)
+        self.assertEqual(self.devtools.evaluate("window.__aukErrors"), [])
+        print("Rebinding: saved Q light attack survived reload and changed in-match health")
+
+    def test_gamepad_rebinding_drives_match_input(self):
+        self.devtools.command("Page.navigate", {"url": GAME_URL})
+        self.wait_for("document.readyState === 'complete' && Boolean(document.querySelector('#settings-open'))")
+        self.devtools.evaluate("document.querySelector('#settings-open').click()")
+        self.wait_for("!document.querySelector('#settings-screen').classList.contains('hidden')")
+        self.devtools.evaluate("""
+          document.querySelector('#bindings-reset').click();
+          window.__aukPadButtons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+          Object.defineProperty(navigator, 'getGamepads', {
+            configurable: true,
+            value: () => [{ connected: true, axes: [0, 0], buttons: window.__aukPadButtons, id: 'Simulated test pad' }],
+          });
+          document.querySelector('[data-binding-device="gamepad"][data-binding-action="light"]').click();
+          window.__aukPadButtons[10].pressed = true;
+        """)
+        time.sleep(0.2)
+        self.devtools.evaluate("window.__aukPadButtons[10].pressed = false")
+        self.assertEqual(
+            self.devtools.evaluate("JSON.parse(localStorage.getItem('anime-universe-kombat.progress')).settings.bindings.gamepad.light"),
+            10,
+        )
+        self.devtools.evaluate("document.querySelector('#settings-back').click()")
+        self.devtools.evaluate("document.querySelector('[data-game-mode=\"versus\"]').click()")
+        self.wait_for("!document.querySelector('#universe-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#universe-grid [data-universe-id=\"dragon-ball\"]').click()")
+        self.wait_for("!document.querySelector('#character-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#character-grid [data-character-id=\"dragon-ball-son-goku\"]').click()")
+        self.devtools.evaluate("document.querySelector('#selection-next').click()")
+        self.wait_for("document.querySelector('#selection-step').textContent.includes('PLAYER 2')")
+        self.devtools.evaluate("document.querySelector('#character-grid [data-character-id=\"dragon-ball-vegeta\"]').click()")
+        self.devtools.evaluate("document.querySelector('#launch-fight').click()")
+        self.wait_for("!document.querySelector('#arena-screen').classList.contains('hidden')")
+        self.devtools.evaluate("""
+          document.querySelector('#arena-start').click();
+          window.__aukPadButtons[10].pressed = false;
+        """)
+        self.wait_for("!document.querySelector('#hud').classList.contains('hidden')")
+        self.dispatch_key("keyDown", "Shift", "ShiftLeft", 16)
+        self.dispatch_key("keyDown", "d", "KeyD", 68)
+        time.sleep(0.75)
+        self.dispatch_key("keyUp", "d", "KeyD", 68)
+        self.dispatch_key("keyUp", "Shift", "ShiftLeft", 16)
+        self.devtools.evaluate("window.__aukPadButtons[10].pressed = true")
+        time.sleep(0.8)
+        self.devtools.evaluate("window.__aukPadButtons[10].pressed = false")
+        self.wait_for("parseFloat(document.querySelector('#health2').style.width) < 100", timeout=5)
+        self.assertEqual(self.devtools.evaluate("window.__aukErrors"), [])
+        print("Gamepad API simulation: remapped button 11 caused an in-match light attack; no physical controller used")
 
 
 if __name__ == "__main__":

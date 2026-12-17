@@ -84,6 +84,18 @@
             </label>
             <p id="audio-status" class="audio-status" role="status" aria-live="polite">Audio starts after your first interaction.</p>
             <p class="settings-note">All audio is synthesized locally. The game does not load remote media or fonts.</p>
+            <section class="bindings-settings" aria-labelledby="bindings-heading">
+              <div class="bindings-heading">
+                <div><strong id="bindings-heading">CONTROL BINDINGS</strong><small>Choose a binding, then press a key or controller button. Conflicts are rejected.</small></div>
+                <button id="bindings-reset" class="setting-toggle" type="button">RESTORE DEFAULTS</button>
+              </div>
+              <p id="bindings-status" class="bindings-status" role="status" aria-live="polite">Bindings are saved locally.</p>
+              <div class="bindings-columns">
+                <div><h3>KEYBOARD · PLAYER 1</h3><div id="keyboard-p1-bindings" class="binding-list"></div></div>
+                <div><h3>KEYBOARD · PLAYER 2</h3><div id="keyboard-p2-bindings" class="binding-list"></div></div>
+                <div><h3>GAMEPAD · PLAYER 1</h3><div id="gamepad-bindings" class="binding-list"></div></div>
+              </div>
+            </section>
           </div>
           <button id="settings-back" class="secondary-button" type="button">BACK</button>
         </div>

@@ -254,6 +254,20 @@ button { cursor: pointer; font: 700 14px 'Orbitron', sans-serif; letter-spacing:
   font: 600 12px/1.4 'Rajdhani', sans-serif;
 }
 .settings-note { margin-bottom: 10px; color: #a69bb1; }
+.bindings-settings { margin-top: 18px; text-align: left; }
+.bindings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bindings-heading > div { display: flex; flex-direction: column; gap: 4px; }
+.bindings-heading strong, .bindings-columns h3 { color: #e6d5ff; font: 700 10px/1.2 'Orbitron', sans-serif; letter-spacing: .08em; }
+.bindings-heading small { color: #aaa1b5; font: 600 12px/1.25 'Rajdhani', sans-serif; }
+.bindings-heading button { flex: 0 0 auto; padding: 8px; font-size: 8px; }
+.bindings-status { min-height: 18px; margin: 10px 0; color: #b9d9ff; font: 600 12px/1.4 'Rajdhani', sans-serif; }
+.bindings-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.bindings-columns > div { min-width: 0; padding: 10px; background: #0b0912; border: 1px solid #8e75c533; }
+.bindings-columns h3 { margin: 0 0 8px; }
+.binding-list { display: grid; gap: 4px; }
+.binding-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; color: #c7bfd2; font: 600 12px/1.2 'Rajdhani', sans-serif; }
+.binding-button { min-width: 72px; padding: 6px 8px; color: #f4ecff; background: #251e35; border: 1px solid #8e75c5; font-size: 9px; }
+.binding-button:hover, .binding-button:focus-visible { border-color: #f0cf8b; background: #392957; }
 
 .arena-shell { max-width: 1280px; }
 .arena-matchup-summary { margin: 0; color: #d5c7e5; font: 700 12px 'Orbitron', sans-serif; letter-spacing: .08em; }
@@ -339,4 +353,6 @@ button { cursor: pointer; font: 700 14px 'Orbitron', sans-serif; letter-spacing:
   .arena-preview { grid-row: span 3; height: 100%; min-height: 120px; }
   .setting-row { grid-template-columns: minmax(0, 1fr) 90px 45px; gap: 7px; }
   .setting-row small { font-size: 10px; }
+  .bindings-columns { grid-template-columns: 1fr; }
+  .bindings-heading { align-items: flex-start; flex-direction: column; }
 }

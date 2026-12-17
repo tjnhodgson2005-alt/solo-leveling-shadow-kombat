@@ -1,3 +1,5 @@
+import { createDefaultBindings, normalizeBindings } from './controlBindings.js';
+
 export const SAVE_KEY = 'anime-universe-kombat.progress';
 export const SAVE_BACKUP_KEY = 'anime-universe-kombat.progress.recovery';
 export const SAVE_VERSION = 1;
@@ -22,6 +24,7 @@ export function createDefaultProgress() {
       musicMuted: false,
       effectsMuted: false,
       quality: 'balanced',
+      bindings: createDefaultBindings(),
     },
     records: { versusWins: 0, arcadeWins: 0, storyWins: 0, tournamentWins: 0 },
     arcade: {
@@ -76,6 +79,7 @@ function normalizeProgress(value) {
   if (settings.effectsVolume !== undefined && (!Number.isFinite(settings.effectsVolume) || settings.effectsVolume < 0 || settings.effectsVolume > 1)) repaired = true;
   if (settings.musicMuted !== undefined && typeof settings.musicMuted !== 'boolean') repaired = true;
   if (settings.effectsMuted !== undefined && typeof settings.effectsMuted !== 'boolean') repaired = true;
+  if (settings.bindings !== undefined && JSON.stringify(normalizeBindings(settings.bindings)) !== JSON.stringify(settings.bindings)) repaired = true;
   if (!isValidTournament(tournament.active) && tournament.active != null) repaired = true;
   if (source.version !== SAVE_VERSION) repaired = true;
 
@@ -90,6 +94,7 @@ function normalizeProgress(value) {
       musicMuted: typeof settings.musicMuted === 'boolean' ? settings.musicMuted : defaults.settings.musicMuted,
       effectsMuted: typeof settings.effectsMuted === 'boolean' ? settings.effectsMuted : defaults.settings.effectsMuted,
       quality: RENDER_QUALITY_OPTIONS.includes(settings.quality) ? settings.quality : defaults.settings.quality,
+      bindings: normalizeBindings(settings.bindings),
     },
     records: {
       versusWins: asCount(records.versusWins),
