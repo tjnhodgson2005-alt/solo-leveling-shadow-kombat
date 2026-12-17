@@ -1,0 +1,1 @@
+- [Chromium offline persistence tests](chromium-offline-tests.md) — close Chromium through CDP and wait for exit before reusing its profile; forced termination can lose local saves.
