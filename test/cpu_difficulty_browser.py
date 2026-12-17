@@ -230,6 +230,15 @@ class CpuDifficultyBrowserTests(unittest.TestCase):
             time.sleep(0.1)
         raise AssertionError(f"Timed out waiting for browser condition: {expression}")
 
+    def dispatch_key(self, event_type, key, code, virtual_key):
+        self.devtools.command("Input.dispatchKeyEvent", {
+            "type": event_type,
+            "key": key,
+            "code": code,
+            "windowsVirtualKeyCode": virtual_key,
+            "nativeVirtualKeyCode": virtual_key,
+        })
+
     def run_difficulty(self, difficulty):
         self.devtools.command("Page.navigate", {"url": GAME_URL})
         self.wait_for("document.readyState === 'complete' && Boolean(document.querySelector('[data-game-mode=\"versus\"]'))")
@@ -365,6 +374,42 @@ class CpuDifficultyBrowserTests(unittest.TestCase):
         self.assertTrue(names[1], f"The crossover arena should load a fighter from {chosen_universe}")
         self.assertEqual(self.devtools.evaluate("window.__aukErrors"), [])
         print(f"Crossover: Dragon Ball vs {chosen_universe} entered the arena")
+
+    def test_keyboard_movement_sprint_and_light_attack(self):
+        self.devtools.command("Page.navigate", {"url": GAME_URL})
+        self.wait_for("document.readyState === 'complete' && Boolean(document.querySelector('[data-game-mode=\"versus\"]'))")
+        self.devtools.evaluate("document.querySelector('[data-game-mode=\"versus\"]').click()")
+        self.wait_for("!document.querySelector('#universe-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#universe-grid [data-universe-id=\"dragon-ball\"]').click()")
+        self.wait_for("!document.querySelector('#character-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#character-grid [data-character-id=\"dragon-ball-son-goku\"]').click()")
+        self.devtools.evaluate("document.querySelector('#selection-next').click()")
+        self.wait_for("document.querySelector('#selection-step').textContent.includes('PLAYER 2')")
+        self.devtools.evaluate("document.querySelector('#character-grid [data-character-id=\"dragon-ball-vegeta\"]').click()")
+        self.devtools.evaluate("document.querySelector('#launch-fight').click()")
+        self.wait_for("!document.querySelector('#arena-screen').classList.contains('hidden')")
+        self.devtools.evaluate("document.querySelector('#arena-start').click()")
+        self.wait_for("!document.querySelector('#hud').classList.contains('hidden')")
+        controls_text = self.devtools.evaluate("document.querySelector('#controls').textContent")
+        self.assertIn("Left Shift run", controls_text)
+        self.assertIn("Right Shift run", controls_text)
+        self.dispatch_key("keyDown", "v", "KeyV", 86)
+        self.dispatch_key("keyUp", "v", "KeyV", 86)
+        self.assertNotIn("CPU", self.devtools.evaluate("document.querySelector('#status2').textContent"))
+        self.dispatch_key("keyDown", "Shift", "ShiftLeft", 16)
+        self.dispatch_key("keyDown", "d", "KeyD", 68)
+        time.sleep(0.55)
+        self.dispatch_key("keyUp", "d", "KeyD", 68)
+        self.dispatch_key("keyUp", "Shift", "ShiftLeft", 16)
+        self.dispatch_key("keyDown", "d", "KeyD", 68)
+        time.sleep(0.35)
+        self.dispatch_key("keyUp", "d", "KeyD", 68)
+        self.dispatch_key("keyDown", "j", "KeyJ", 74)
+        time.sleep(0.25)
+        self.dispatch_key("keyUp", "j", "KeyJ", 74)
+        self.wait_for("parseFloat(document.querySelector('#health2').style.width) < 100", timeout=5)
+        self.assertEqual(self.devtools.evaluate("window.__aukErrors"), [])
+        print("Keyboard: Shift sprint and J light attack changed the fight")
 
 
 if __name__ == "__main__":
